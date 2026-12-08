@@ -168,7 +168,8 @@ dependency group in `pyproject.toml` (`uv sync --group dev`).
   is friendlier for PIL/numpy.
 - **`command_chat`** (interactive REPL) is not wrapped, matching `chimera.hpp`.
 - **Version** in `pyproject.toml` is pinned manually; keep it in sync with
-  `CHIMERA_VERSION` in `scripts/manage.py`.
-- **OpenSSL** is linked only if found, since the default archive build is
-  OpenSSL-free (`CHIMERA_OPENSSL=OFF`). A `CHIMERA_OPENSSL=ON` archive needs it
-  present at link time.
+  `CHIMERA_VERSION` in `scripts/manage.py`. The module's `__version__` comes
+  from `manage.py`; `tests/test_module.py` fails when the two differ.
+- **OpenSSL** is linked only when the archives were built with
+  `CHIMERA_OPENSSL=ON`, read from `<build root>/CMakeCache.txt`. Without that
+  file, pass `-DCHIMERA_OPENSSL=ON` to match such archives.

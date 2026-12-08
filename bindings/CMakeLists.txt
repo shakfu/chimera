@@ -88,10 +88,18 @@ target_compile_definitions(chimera PRIVATE "CHIMERA_VERSION=\"${_chimera_version
 #   libchimera_ggml.a       : WHOLE-ARCHIVE (ggml backend static initializers
 #                             must run or GPU backends silently don't register)
 #
-# OpenSSL: only needed when the archives were built with CHIMERA_OPENSSL=ON
-# (default is OFF -> vendored SHA-256, no OpenSSL). Link it only if present so
-# the default OpenSSL-free build doesn't require it installed.
-find_package(OpenSSL QUIET)
+# OpenSSL: needed only when the archives were built with CHIMERA_OPENSSL=ON.
+# Follow that build's setting, not whether OpenSSL is installed: linking it
+# anyway adds a runtime dylib dependency the archives never use.
+# -DCHIMERA_OPENSSL=ON applies only when the archives' CMakeCache.txt is absent.
+set(_link_openssl "${CHIMERA_OPENSSL}")
+if(EXISTS "${CHIMERA_BUILD_ROOT}/CMakeCache.txt")
+    load_cache("${CHIMERA_BUILD_ROOT}" READ_WITH_PREFIX _archive_ CHIMERA_OPENSSL)
+    set(_link_openssl "${_archive_CHIMERA_OPENSSL}")
+endif()
+if(_link_openssl)
+    find_package(OpenSSL REQUIRED)
+endif()
 find_package(OpenMP QUIET)
 
 if(APPLE)
@@ -107,7 +115,7 @@ if(APPLE)
         "-framework MetalKit"
         pthread
     )
-    if(OpenSSL_FOUND)
+    if(_link_openssl)
         target_link_libraries(chimera PRIVATE OpenSSL::SSL OpenSSL::Crypto)
     endif()
 elseif(UNIX)
@@ -117,7 +125,7 @@ elseif(UNIX)
         "-Wl,--whole-archive" "${_libchimera_ggml}" "-Wl,--no-whole-archive"
         pthread dl m
     )
-    if(OpenSSL_FOUND)
+    if(_link_openssl)
         target_link_libraries(chimera PRIVATE OpenSSL::SSL OpenSSL::Crypto)
     endif()
     if(OpenMP_CXX_FOUND)

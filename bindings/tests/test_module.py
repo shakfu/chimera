@@ -8,7 +8,12 @@ of the first half of ``bindings/smoke_test.py`` and ``tests/external/hpp_smoke.c
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
+
+BINDINGS_DIR = Path(__file__).resolve().parent.parent
 
 # Classes that are always present regardless of which modalities the underlying
 # archive was built with.
@@ -32,6 +37,18 @@ OPTIONAL_CLASSES = ["SD", "SdOptions", "PixelImage", "Whisper", "WhisperOptions"
 
 def test_module_imports(chimera_mod):
     assert chimera_mod.__doc__
+
+
+def test_version_matches_sources(chimera_mod):
+    manage = (BINDINGS_DIR.parent / "scripts" / "manage.py").read_text()
+    expected = re.search(r'^CHIMERA_VERSION = "([^"]+)"', manage, re.M).group(1)
+    pyproject = (BINDINGS_DIR / "pyproject.toml").read_text()
+    assert re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1) == expected
+    assert chimera_mod.__version__ == expected
+
+
+def test_serve_options_cors_default_is_same_origin(chimera_mod):
+    assert chimera_mod.ServeOptions().cors_origins == "localhost"
 
 
 @pytest.mark.parametrize("name", CORE_CLASSES)

@@ -40,6 +40,7 @@ using namespace nb::literals;
 
 NB_MODULE(chimera, m) {
     m.doc() = "Python bindings for libchimera's chimera.hpp OOP layer";
+    m.attr("__version__") = CHIMERA_VERSION;  // from scripts/manage.py via CMake
 
     // ---- exception surface ---------------------------------------------
     nb::enum_<ExitCode>(m, "ExitCode")

@@ -10,6 +10,8 @@ chimera's version follows the llama.cpp and ggml 1.0.0 releases it builds on.
 
 - **`make test-asan` runs the suite against an ASan + UBSan build** (`CHIMERA_SANITIZE=ON`, in `build-asan/`). Only chimera's code, including the vendored SQLite and sqlite-vec, is instrumented; the prebuilt engines are not. It defines `__SANITIZER_DISABLE_CONTAINER_OVERFLOW__`: chimera and the engines share libc++'s inline container code, the linker keeps one copy of each function, and with annotations in only one half every model load reported an overflow inside llama.cpp that does not exist. `sanitize.yml` runs the model-free smoke suite under it weekly.
 
+- **The Python module exposes `chimera.__version__`.** A binding test checks it against `CHIMERA_VERSION` in `manage.py` and the `pyproject.toml` version.
+
 - **`tests/unit/serve_params_test.cpp` pins the `common_params` that `serve` inherits.** chimera fills `common_params` directly, so an upstream default change (the cause of the CORS issue below) reached it without a compile error. The test asserts the security-relevant defaults (CORS, bind host, SSRF guard, `file://` media, `POST /props`) and the ones chimera depends on (slots, HTTP pool, timeouts). `make build` builds it; `make smoke` runs it.
 
 ### Security
@@ -69,6 +71,8 @@ chimera's version follows the llama.cpp and ggml 1.0.0 releases it builds on.
 - **Reranker models no longer over-read the embedding buffer.** With `rank` pooling, explicit or from the GGUF default, `Embedder` copied `n_embd` floats from an `n_cls_out`-float result. Its output width is now `n_cls_out`, and rank scores are not L2-normalized.
 
 - **`cmake -DCHIMERA_MAX_<limit>=<n>` now changes the serve request limits.** The header documented this override, but CMake never forwarded the variables, so the defaults always applied. The limits are listed in `docs/serve.md`.
+
+- **The Python bindings link OpenSSL only for a `CHIMERA_OPENSSL=ON` archive build.** They linked it whenever `find_package` found it, so a default build depended on Homebrew's `libssl` at import time, and a stale cache entry after an OpenSSL upgrade failed the configure. They now read the setting from the archive build's `CMakeCache.txt`.
 
 - **`info` build flags accept a `;`-separated `CMAKE_CUDA_ARCHITECTURES` / `CMAKE_HIP_ARCHITECTURES`.** CMake split the list inside `target_compile_definitions`, so the compile command had an unterminated quote and the build failed. The value is now stored with `,` separators.
 
