@@ -2,7 +2,9 @@
 
 All notable changes to chimera will be documented in this file. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [1.0.0]
+
+chimera's version follows the llama.cpp and ggml 1.0.0 releases it builds on.
 
 ### Added
 
@@ -12,7 +14,7 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 ### Security
 
-- **`serve` rejects cross-origin browser requests by default.** chimera never set `cors_origins`, so it inherited upstream's `*`. That value skips upstream's CSRF and DNS-rebinding checks and echoes the caller's `Origin`, so any page in a local browser could read `/v1/chats`, create vector stores, or `POST /v1/chimera/shutdown` on a loopback server without a key. The new `--cors-origins` flag defaults to `localhost` (same-origin only). Pass a comma list for a desktop webview, or `*` for the old behavior.
+- **`serve` rejects cross-origin browser requests by default.** chimera never set `cors_origins`, so it inherited upstream's `*`. That value skips upstream's CSRF and DNS-rebinding checks and echoes the caller's `Origin`, so any page in a local browser could read `/v1/chats`, create vector stores, or `POST /v1/chimera/shutdown` on a loopback server without a key. The new `--cors-origins` flag defaults to `localhost` (same-origin only). Pass a comma list for a desktop webview, or `*` for the old behavior. Library callers get the same default through `ServeOptions::cors_origins`.
 
 - **WAV uploads with an out-of-range sample rate are rejected.** Resampling to 16 kHz multiplies the sample count by `16000 / rate`, and the rate came from the header unchecked: a 1 MB file declaring 1 Hz requested about 64 GB. The parser now accepts 1000-768000 Hz, and the audio routes return 413 above `CHIMERA_MAX_AUDIO_SECONDS` (default 4 h), checked before resampling.
 
@@ -26,6 +28,12 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 ### Changed
 
+- **Update llama.cpp to b12359** (llama.cpp v1.0.0, from b12345). Its `ggml : prune` (llama.cpp#29801) removes `GGML_OP_ADD1` and `GGML_OP_DIAG_MASK_{INF,ZERO}`, which renumbers every later op.
+
+- **whisper.cpp compiles against llama.cpp's ggml**, and is back on the v1.9.5 tag (from master `5922450`). chimera always linked llama.cpp's ggml, but whisper compiled against its own vendored headers. A pin was safe only while those headers matched, and no whisper.cpp commit matches llama.cpp v1.0.0's. `manage.py` now builds whisper inside a parent CMake project that adds llama.cpp's `ggml/` first, and fails if the installed ggml headers differ from llama.cpp's. This replaces the enum comparison, which only caught renumbered enums, not changed signatures or struct layouts.
+
+- **Patch stable-diffusion.cpp master-1094 for llama.cpp v1.0.0's ggml.** It still calls `ggml_diag_mask_inf`; `scripts/patches/stable-diffusion.cpp-diag-mask-inf-removed.patch` replaces it.
+
 - **`db status`, `db backup` and `db vacuum` skip ggml backend init.** They never use it, and on the macOS CI VM concurrent Metal device init is the suspected cause of 6 of 8 parallel `db status` processes hanging past 60 s.
 
 - **Unset `--threads` uses the core count in `gen`, `chat`, `embed` and `sd`.** chimera passed -1 through, and ggml treats any value <= 0 as 4 threads. They now resolve it the way `serve` already did; `sd` keeps sd.cpp's physical-core default.
@@ -37,6 +45,10 @@ All notable changes to chimera will be documented in this file. Format is loosel
 - **Linux and Windows CPU release binaries are built with `GGML_NATIVE=0`.** `release.yml` never set it, so ggml tuned the CPU backend to whichever runner built the asset. They now target AVX2, FMA, F16C and BMI2, matching `release-gpu.yml`.
 
 ### Fixed
+
+- **MSVC builds keep CMake's default compiler flags.** `manage.py` passed `GGML_MAX_NAME` as `-DCMAKE_<LANG>_FLAGS=...`, which on a first configure replaces CMake's defaults instead of adding to them. On MSVC that dropped `/EHsc /GR /D_WINDOWS` from llama.cpp, whisper.cpp and their ggml; everywhere it dropped `$CFLAGS` / `$CXXFLAGS`. It now sets `CMAKE_<LANG>_FLAGS_INIT`. Existing build trees keep their cached flags until reconfigured from scratch.
+
+- **CUDA builds link cuBLASLt.** llama.cpp v1.0.0's `ggml-cuda` calls `cublasLtCreate`. chimera's link line named only `CUDA::cublas`, so the Linux CUDA link failed with `DSO missing from command line`.
 
 - **Concurrent first use of a database no longer fails.** Two processes opening a new or older DB both read its schema version, then both applied the same migration; the second failed with "table chats already exists". Each step now takes the write lock first and re-reads the version. Separately, the switch to WAL on a fresh file returned `SQLITE_BUSY` without waiting (SQLite skips the busy handler where waiting could deadlock), so it is retried for up to 5 s.
 
@@ -56,23 +68,9 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 - **Reranker models no longer over-read the embedding buffer.** With `rank` pooling, explicit or from the GGUF default, `Embedder` copied `n_embd` floats from an `n_cls_out`-float result. Its output width is now `n_cls_out`, and rank scores are not L2-normalized.
 
+- **`cmake -DCHIMERA_MAX_<limit>=<n>` now changes the serve request limits.** The header documented this override, but CMake never forwarded the variables, so the defaults always applied. The limits are listed in `docs/serve.md`.
+
 - **`info` build flags accept a `;`-separated `CMAKE_CUDA_ARCHITECTURES` / `CMAKE_HIP_ARCHITECTURES`.** CMake split the list inside `target_compile_definitions`, so the compile command had an unterminated quote and the build failed. The value is now stored with `,` separators.
-
-## [1.0.0]
-
-### Changed
-
-- **Update llama.cpp to b12359** (v1.0.0, from b12345). Its `ggml : prune` (llama.cpp#29801) removes `GGML_OP_ADD1` and `GGML_OP_DIAG_MASK_{INF,ZERO}`, which renumbers every later op.
-
-- **whisper.cpp compiles against llama.cpp's ggml**, and is back on the v1.9.5 tag (from master `5922450`). chimera always linked llama.cpp's ggml, but whisper compiled against its own vendored headers. A pin was safe only while those headers matched, and no whisper.cpp commit matches v1.0.0's. `manage.py` now builds whisper inside a parent CMake project that adds llama.cpp's `ggml/` first, and fails if the installed ggml headers differ from llama.cpp's. This replaces the enum comparison, which only caught renumbered enums, not changed signatures or struct layouts.
-
-- **Patch stable-diffusion.cpp master-1094 for v1.0.0's ggml.** It still calls `ggml_diag_mask_inf`; `scripts/patches/stable-diffusion.cpp-diag-mask-inf-removed.patch` replaces it.
-
-### Fixed
-
-- **MSVC builds keep CMake's default compiler flags.** `manage.py` passed `GGML_MAX_NAME` as `-DCMAKE_<LANG>_FLAGS=...`, which on a first configure replaces CMake's defaults instead of adding to them. On MSVC that dropped `/EHsc /GR /D_WINDOWS` from llama.cpp, whisper.cpp and their ggml; everywhere it dropped `$CFLAGS` / `$CXXFLAGS`. It now sets `CMAKE_<LANG>_FLAGS_INIT`. Existing build trees keep their cached flags until reconfigured from scratch.
-
-- **CUDA builds link cuBLASLt.** llama.cpp v1.0.0's `ggml-cuda` calls `cublasLtCreate`. chimera's link line named only `CUDA::cublas`, so the Linux CUDA link failed with `DSO missing from command line`.
 
 ## [0.9.1]
 

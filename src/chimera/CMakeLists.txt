@@ -125,6 +125,13 @@ if(DEFINED CHIMERA_HTTP_PAYLOAD_MAX_BYTES)
     target_compile_definitions(chimera_lib PRIVATE
         CHIMERA_HTTP_PAYLOAD_MAX_BYTES=${CHIMERA_HTTP_PAYLOAD_MAX_BYTES})
 endif()
+# Per-request serve limits; defaults live in chimera_serve_internal.h.
+foreach(_lim AUDIO_BYTES AUDIO_SECONDS IMAGE_BATCH IMAGE_DIM IMAGE_STEPS PM_ID_IMAGES)
+    if(DEFINED CHIMERA_MAX_${_lim})
+        target_compile_definitions(chimera_lib PRIVATE
+            CHIMERA_MAX_${_lim}=${CHIMERA_MAX_${_lim}})
+    endif()
+endforeach()
 if(CHIMERA_LINK_WHISPER)
     target_include_directories(chimera_lib PUBLIC "${WHISPERCPP_INCLUDE}")
 endif()

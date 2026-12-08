@@ -429,6 +429,25 @@ Without `--api-key`, the server accepts any request — fine for a local session
 
 A desktop shell whose webview runs on its own scheme (Tauri, Electron) is cross-origin to `http://127.0.0.1:<port>` and must be listed.
 
+### Request limits
+
+The audio and image routes reject requests above these limits before they allocate memory or take the model worker. Oversized audio returns 413; out-of-range image fields return 400.
+
+| Macro | Default | Bounds |
+|-|-|-|
+| `CHIMERA_MAX_AUDIO_BYTES` | 256 MiB | raw audio upload |
+| `CHIMERA_MAX_AUDIO_SECONDS` | 14400 (4 h) | decoded audio duration |
+| `CHIMERA_MAX_IMAGE_BATCH` | 16 | `n` |
+| `CHIMERA_MAX_IMAGE_DIM` | 4096 | width, height, hires target, and each uploaded image, per side |
+| `CHIMERA_MAX_IMAGE_STEPS` | 1000 | `steps`, `hires_steps` |
+| `CHIMERA_MAX_PM_ID_IMAGES` | 16 | `pm_id_images` entries |
+
+They are compile-time limits. Override one at configure time, then rebuild:
+
+```text
+cmake -S . -B build -DCHIMERA_MAX_IMAGE_DIM=8192 && make rebuild
+```
+
 ---
 
 ## Streaming
