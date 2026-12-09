@@ -35,7 +35,7 @@ and ``test-sd-3`` -- the same shape of coverage without the image cases that
 dominate the wall clock.
 
 Models are never fetched by a test. ``download all`` is the separate step that
-puts them (and jfk.wav) in the models dir; ``test`` uses what
+puts them in the models dir (and jfk.wav in tests/samples); ``test`` uses what
 is on disk and reports a case whose model is missing as SKIP, so one absent
 model costs one case rather than the run. Downloading multiple GB in the
 middle of a timed test run is neither a test result nor a thing to wait for.
@@ -1169,7 +1169,8 @@ class Paths:
     # build tree it shares with cmake.
     rat_dir: Path
     models_dir: Path
-    data_dir: Path
+    # Set only by --data-dir / CHIMERA_DATA_DIR; when set it is searched first.
+    data_dir: Path | None
     bin_dir: Path
     out_dir: Path
 
@@ -1210,7 +1211,7 @@ class Paths:
             build_dir=build,
             rat_dir=rat,
             models_dir=Path(os.environ.get("CHIMERA_MODELS_DIR", root / "models")),
-            data_dir=Path(os.environ.get("CHIMERA_DATA_DIR", build / "whisper.cpp" / "samples")),
+            data_dir=Path(d) if (d := os.environ.get("CHIMERA_DATA_DIR")) else None,
             bin_dir=Path(os.environ.get("CHIMERA_BIN_DIR", rat)),
             out_dir=Path(os.environ.get("CHIMERA_RAT_OUT", rat / "out")),
         )
@@ -1224,7 +1225,7 @@ class Paths:
         """
         old = self.build_dir
         self.build_dir = build
-        for attr in ("rat_dir", "data_dir", "bin_dir", "out_dir"):
+        for attr in ("rat_dir", "bin_dir", "out_dir"):
             current = getattr(self, attr)
             try:
                 setattr(self, attr, build / current.relative_to(old))
@@ -1242,14 +1243,10 @@ class Paths:
 
     @property
     def data_dirs(self) -> list[Path]:
-        # jfk.wav is not checked in: it arrives under <build>/whisper.cpp/samples
-        # when `make deps` fetches the vendored whisper.cpp tree. Standalone
-        # there is no such tree, and ModelRegistry downloads it instead.
-        return [
-            self.data_dir,
-            self.build_dir / "whisper.cpp" / "samples",
-            self.root / "tests" / "media",
-        ]
+        # jfk.wav is checked in under tests/samples. Standalone there is no
+        # checkout, and ModelRegistry downloads it there instead.
+        defaults = [self.root / "tests" / "samples", self.build_dir / "whisper.cpp" / "samples"]
+        return [self.data_dir, *defaults] if self.data_dir else defaults
 
     def find_data_asset(self, name: str) -> Path | None:
         """First existing copy of `name` in --data-dir or the checkout's data dirs."""
@@ -1920,10 +1917,9 @@ class ModelRegistry:
 
     # -- data assets --------------------------------------------------------
     #
-    # These are inputs rather than models. In a checkout that has run
-    # `make deps`, jfk.wav already exists under build/whisper.cpp/samples;
-    # standalone it does not, and `download all` fetches it from whisper.cpp
-    # alongside the models. The corpus is synthesised locally rather than
+    # These are inputs rather than models. jfk.wav is checked in under
+    # tests/samples; standalone it is absent, and `download all` fetches it
+    # from whisper.cpp into that directory. The corpus is synthesised locally rather than
     # downloaded -- the suite has to have something to index even when the
     # checkout's own docs are not there, and it needs no network for it. Being
     # free to regenerate, it is run output under `out_dir`, not a resident of
@@ -1942,16 +1938,15 @@ class ModelRegistry:
         return generated
 
     def ensure_audio(self) -> Path:
-        """Path to the jfk.wav sample, from the checkout or the models dir."""
+        """Path to the jfk.wav sample, downloading it to tests/samples if absent."""
         repo_copy = self.paths.find_data_asset("jfk.wav")
         if repo_copy is not None:
             return repo_copy
-        dest = self.paths.models_dir / "jfk.wav"
-        if dest.exists():
-            return dest
+        dest = self.paths.root / "tests" / "samples" / "jfk.wav"
         if not self.allow_download:
             raise ModelSourceUnavailable(
-                f"jfk.wav not in {self.paths.models_dir}; fetch it first with `{SCRIPT_NAME} download all`"
+                f"jfk.wav not in {', '.join(map(str, self.paths.data_dirs))};"
+                f" fetch it first with `{SCRIPT_NAME} download all`"
             )
         with self.unavailable_on_failure("jfk.wav"):
             self.download_urllib(self.JFK_WAV_URL, dest)
@@ -3095,7 +3090,8 @@ class Cli:
             metavar="PATH",
             dest="data_dir",
             default=argparse.SUPPRESS,
-            help=f"directory holding jfk.wav / corpus1.txt (default: {self.paths.data_dir})",
+            help="directory holding jfk.wav / corpus1.txt, searched before tests/samples"
+            " and <build>/whisper.cpp/samples",
         )
         c.add_argument(
             "--out-dir",
