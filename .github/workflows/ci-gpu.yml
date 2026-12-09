@@ -152,16 +152,16 @@ jobs:
   # too old / missing on a future runner image, the robust fallback is to
   # build shaderc/glslc from source (see cyllama build-gpu-wheels.yml).
   #
-  # NOTE: this builds on bare ubuntu-latest (currently 24.04 / glibc 2.38),
-  # so the artifact will not run on glibc < 2.38 hosts (Ubuntu 22.04, Debian
-  # 12, RHEL 9). An earlier attempt to build inside an ubuntu:22.04 container
+  # NOTE: this builds on bare ubuntu-24.04 (glibc 2.39), so the artifact will
+  # not run on glibc < 2.39 hosts (Ubuntu 22.04, Debian 12, RHEL 9). Pinned,
+  # not ubuntu-latest: the 1.0.0 asset built there required GLIBC_2.43. An earlier attempt to build inside an ubuntu:22.04 container
   # to land a glibc-2.34 floor matching the CUDA leg was reverted: jammy has
   # no `glslc` apt package, and the from-source glslc build was more churn
   # than the portability gain warranted for a manual-only compile-check leg.
   build-vulkan:
     name: build (vulkan, linux x86_64)
     if: ${{ (github.event.inputs.legs || 'all') == 'all' || github.event.inputs.legs == 'vulkan-linux' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60   # bound a hung build (see build-cuda)
     env:
       GGML_NATIVE: "0"

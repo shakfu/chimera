@@ -167,11 +167,11 @@ jobs:
 
   # --- Vulkan (Linux) -------------------------------------------------
   # See ci-gpu.yml build-vulkan for the SPIRV-Headers / glslc apt notes and the
-  # glibc-floor caveat (built on bare ubuntu-latest).
+  # glibc-floor caveat (built on bare ubuntu-24.04).
   build-vulkan:
     name: build (vulkan, linux x86_64)
     needs: preflight
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       GGML_NATIVE: "0"
