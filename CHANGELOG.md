@@ -4,13 +4,11 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 ## [Unreleased]
 
-### Changed
-
-- **The deps build compiles ggml's backends once instead of three times.** The whisper.cpp and sd.cpp builds share llama.cpp's ggml tree, but each one built every ggml library, and chimera links only llama.cpp's build of those. On the cold Windows CUDA leg that added ~90 min of nvcc and pushed the job past its 150-min timeout. Both builds now build only their own static library, with `CMAKE_OPTIMIZE_DEPENDENCIES`. ggml-metal, ggml-vulkan and ggml-hip still build, because CMake keeps dependencies that generate sources or use HIP. With sd examples off (CI's `--no-sd-examples`), `thirdparty/` no longer gets the whisper.cpp tools, sd binaries or the unused ggml archives. A configure-time check replaces the whisper header comparison: it fails unless whisper's `ggml` target comes from llama.cpp's tree. The cold Windows CUDA job now takes 70 min, and its timeout is 120 min.
-
 ## [1.1.1]
 
 ### Changed
+
+- **The deps build compiles ggml's backends once instead of three times.** The whisper.cpp and sd.cpp builds share llama.cpp's ggml tree, but each one built every ggml library, and chimera links only llama.cpp's build of those. On the cold Windows CUDA leg that added ~90 min of nvcc and pushed the job past its 150-min timeout. Both builds now build only their own static library, with `CMAKE_OPTIMIZE_DEPENDENCIES`. ggml-metal, ggml-vulkan and ggml-hip still build, because CMake keeps dependencies that generate sources or use HIP. With sd examples off (CI's `--no-sd-examples`), `thirdparty/` no longer gets the whisper.cpp tools, sd binaries or the unused ggml archives. A configure-time check replaces the whisper header comparison: it fails unless whisper's `ggml` target comes from llama.cpp's tree. The cold Windows CUDA job now takes 70 min, and its timeout is 120 min.
 
 - **Update llama.cpp to v1.1.1 (b12977)** (from b12359). Three build breaks:
   - Upstream moved the web UI from `tools/ui/` to `ui/apps/chat/`, so `make deps` failed copying `ui.h.in` even with the web UI off. Staged assets moved from `src-aux/ui/tools/ui/dist/` to `src-aux/ui/ui/apps/chat/dist/`, matching the path `ui-assets.cmake` now expects.
