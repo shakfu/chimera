@@ -741,6 +741,14 @@ class GgmlBuilder(Builder):
             options["GGML_OPENMP"] = "ON" if openmp == "1" else "OFF"
             self.log.info(f"  GGML_OPENMP={options['GGML_OPENMP']}")
 
+    def _apply_native(self, options: dict[str, Any]) -> None:
+        # whisper and SD each compile their own ggml-cpu, which defaults to
+        # -march=native. A SYCL release job stalled in SD's copy until timeout.
+        ggml_native = os.environ.get("GGML_NATIVE")
+        if ggml_native is not None:
+            options["GGML_NATIVE"] = "ON" if ggml_native == "1" else "OFF"
+            self.log.info(f"  GGML_NATIVE={options['GGML_NATIVE']}")
+
 
 class LlamaCppBuilder(GgmlBuilder):
     """Build llama.cpp into thirdparty/llama.cpp/{include,lib}."""
@@ -796,11 +804,7 @@ class LlamaCppBuilder(GgmlBuilder):
                 self.log.info("Enabling BLAS backend")
 
         self._apply_openmp(options)
-
-        ggml_native = os.environ.get("GGML_NATIVE")
-        if ggml_native is not None:
-            options["GGML_NATIVE"] = "ON" if ggml_native == "1" else "OFF"
-            self.log.info(f"  GGML_NATIVE={options['GGML_NATIVE']}")
+        self._apply_native(options)
 
         # Forward compiler launchers (e.g. ccache) when set in the
         # environment. CMake does not read these from the env on its own,
@@ -1134,6 +1138,7 @@ class WhisperCppBuilder(GgmlBuilder):
             self.log.info(f"Enabling BLAS backend{sfx}")
 
         self._apply_openmp(options)
+        self._apply_native(options)
         return options
 
     def takes_ggml_patches(self) -> bool:
@@ -1330,6 +1335,7 @@ class StableDiffusionCppBuilder(GgmlBuilder):
         self._set_backend(options, "SD_OPENCL", opencl, "OpenCL", sfx)
 
         self._apply_openmp(options)
+        self._apply_native(options)
         return options
 
     def _ggml_options(self) -> dict[str, Any]:
