@@ -4,7 +4,7 @@ chimera is a statically linked C++ inference multitool for local ggml-backed mod
 
 It bundles [llama.cpp](https://github.com/ggml-org/llama.cpp), [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), [SQLite](https://sqlite.org), and [sqlite-vec](https://github.com/asg017/sqlite-vec) into one native binary. The same process can run text generation, interactive chat with persistent history, speech-to-text, text-to-image, embeddings, a personal RAG / vector store, and an OpenAI-compatible HTTP server across modalities, all sharing one ggml backend set and one SQLite database.
 
-The same build also produces **`libchimera.a`**, a redistributable static library for embedding chimera's engines and HTTP server inside another C++ process. See [As a library](#as-a-library) and [`docs/dev/oop-layer.md`](docs/dev/oop-layer.md) for the embedder-facing API.
+The same build also produces `libchimera.a`, a redistributable static library for embedding chimera's engines and HTTP server inside another C++ process. See [As a library](#as-a-library) and [`docs/dev/oop-layer.md`](docs/dev/oop-layer.md) for the embedder-facing API.
 
 ## Quick start
 
@@ -31,9 +31,9 @@ Use `--help` on any subcommand to see its options. For copy-pasteable examples, 
 
 ## Who it's for
 
-chimera targets CLI-first users who run more than one ggml-backed modality (text + audio + image) and want them sharing one process, one ggml backend set, one SQLite database, and one OpenAI-compatible HTTP API, rather than running, configuring, and gluing together three separate servers. It is most useful when:
+chimera is for CLI users who run more than one ggml-backed modality (text, audio, image). It runs them in one process with one ggml backend set, one SQLite database, and one OpenAI-compatible HTTP API, so you do not have to run three separate servers. It is most useful when:
 
-- You want faithful upstream flag coverage (`gen`, `chat`, `embed` expose most llama.cpp sampler / RoPE / YaRN / multi-GPU / cache / adapter flags directly), not a curated subset.
+- You want upstream's flags. `gen`, `chat`, and `embed` expose most llama.cpp sampler / RoPE / YaRN / multi-GPU / cache / adapter flags directly.
 
 - You distribute a single static binary across machines and don't want a Python or Node runtime on the target host.
 
@@ -41,25 +41,25 @@ chimera targets CLI-first users who run more than one ggml-backed modality (text
 
 - You're a C++ embedder who wants to drive llama.cpp / whisper.cpp / sd.cpp from your own process without reimplementing the load-and-run scaffolding. Linking `libchimera.a` (and optionally `#include "chimera.hpp"` for the persistent-handle OOP layer) gives you the same model lifecycle, sampler wiring, and HTTP-server code paths the `chimera` binary uses.
 
-- You build against multiple ggml backends (CPU, CUDA, ROCm, SYCL, Vulkan, Metal) from the same source tree, and want to verify the linked backend with `chimera info` rather than runtime probing.
+- You build against multiple ggml backends (CPU, CUDA, ROCm, SYCL, Vulkan, Metal) from the same source tree. `chimera info` reports which backend a binary was linked with.
 
 chimera is not a GUI application. The optional embedded web UI (`make build-with-webui`) bakes in upstream llama.cpp's chat UI for the `/` endpoint, but there is no model browser, launcher, or settings panel. Users who want a packaged desktop experience built specifically around chimera should look at [chimera-desktop](https://github.com/shakfu/chimera-desktop); other point-and-click options that work against chimera's OpenAI-compatible API include Ollama, LM Studio, and Jan.
 
 ## Project properties
 
-- **Three engines, one ggml.** llama.cpp, whisper.cpp, and stable-diffusion.cpp all link against a single shared copy of ggml (`--sd-shared-ggml` in the deps build). One process can host an LLM, a Whisper model, and a Stable Diffusion pipeline without three separately-configured servers.
+- llama.cpp, whisper.cpp, and stable-diffusion.cpp link against one shared copy of ggml (`--sd-shared-ggml` in the deps build). One process can host an LLM, a Whisper model, and a Stable Diffusion pipeline.
 
-- **Shared persistence.** Chat history, embedding caches, and vector-store collections live in a single SQLite database (sqlite-vec for ANN search). `chat`, `serve`, `index`, and `search` read and write the same file.
+- Chat history, embedding caches, and vector-store collections live in one SQLite database, with sqlite-vec for ANN search. `chat`, `serve`, `index`, and `search` read and write the same file.
 
-- **OpenAI-compatible HTTP across modalities.** `chimera serve` exposes `/v1/chat/completions`, `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/images/generations`, plus chimera-specific RAG, KV-slot-snapshot, and chat-history routes.
+- `chimera serve` is OpenAI-compatible across modalities. It exposes `/v1/chat/completions`, `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/images/generations`, plus chimera-specific RAG, KV-slot-snapshot, and chat-history routes.
 
-- **Upstream-pin discipline.** Vendored llama.cpp / whisper.cpp / sd.cpp versions are pinned in `scripts/manage.py`. `make bump-check` diffs the currently-vendored upstream-server headers against a target llama.cpp version, and `chimera_pin_check.cpp` static-asserts on the struct fields chimera relies on — so a version bump that silently retypes or renames a depended-on field fails at compile time rather than at runtime.
+- Vendored llama.cpp / whisper.cpp / sd.cpp versions are pinned in `scripts/manage.py`. `make bump-check` diffs the vendored upstream server headers against a target llama.cpp version. `chimera_pin_check.cpp` static-asserts on the struct fields chimera relies on, so a bump that renames or retypes one of them fails at compile time instead of at runtime.
 
-- **Backend matrix.** CPU, CUDA, ROCm (HIP), SYCL, Vulkan, and Metal are first-class build targets in the Makefile. `chimera info` reports built / loaded / registered backends and enumerated devices.
+- CPU, CUDA, ROCm (HIP), SYCL, Vulkan, and Metal each have a Makefile build target. `chimera info` reports built / loaded / registered backends and enumerated devices.
 
-- **Flag-coverage audit.** [`docs/dev/cli-api-coverage.md`](docs/dev/cli-api-coverage.md) tracks which upstream flags chimera exposes and which are deliberately skipped, so the gap between chimera's CLI and upstream's is auditable rather than implicit.
+- [`docs/dev/cli-api-coverage.md`](docs/dev/cli-api-coverage.md) lists which upstream flags chimera exposes and which it skips on purpose.
 
-- **Library artifact.** The same build produces `libchimera.a` (chimera's own code), `libchimera_thirdparty.a` (the bundled C++ stack), and `libchimera_ggml.a` (ggml core + per-backend archives, must be whole-archived). External C++ projects can use the procedural API or the optional header-only OOP layer. See [As a library](#as-a-library) for details.
+- The same build produces `libchimera.a` (chimera's own code), `libchimera_thirdparty.a` (the bundled C++ stack), and `libchimera_ggml.a` (ggml core + per-backend archives, must be whole-archived). External C++ projects can use the procedural API or the optional header-only OOP layer. See [As a library](#as-a-library) for details.
 
 ## Subcommands
 
@@ -89,7 +89,7 @@ make build
 
 This will:
 
-1. Run `python scripts/manage.py build --all --deps-only --sd-shared-ggml`, which clones and builds llama.cpp, whisper.cpp, and stable-diffusion.cpp into `thirdparty/<project>/{include,lib}` and vendors the SQLite + sqlite-vec amalgamations into `thirdparty/{sqlite,sqlite-vec}/`. The `--sd-shared-ggml` flag is structural: stable-diffusion.cpp normally vendors its own copy of ggml, which would collide with llama.cpp's at link time. Building all three projects against the single ggml set is what makes the static binary possible.
+1. Run `python scripts/manage.py build --all --deps-only --sd-shared-ggml`, which clones and builds llama.cpp, whisper.cpp, and stable-diffusion.cpp into `thirdparty/<project>/{include,lib}` and vendors the SQLite + sqlite-vec amalgamations into `thirdparty/{sqlite,sqlite-vec}/`. stable-diffusion.cpp normally vendors its own copy of ggml, which would collide with llama.cpp's at link time. `--sd-shared-ggml` builds it against llama.cpp's ggml instead, so all three projects link into one static binary.
 
 2. Configure with `cmake -S . -B build -DSD_USE_VENDORED_GGML=OFF`.
 
@@ -99,23 +99,13 @@ Output: `build/chimera`.
 
 Run `make deps` alone if you just want to (re)build the third-party libs, or `make rebuild` after touching only chimera source.
 
-Experimental: `make build-with-webui` is identical to `make build` but flips `-DCHIMERA_WEBUI_EMBED=ON`, which embeds upstream llama.cpp's prebuilt web chat UI bundle (`GET /` + `/bundle.{js,css}`) into the chimera binary. Adds ~6 MB to the stripped binary (~7 MB unstripped). No Node toolchain required. The UI is pinned to whichever llama.cpp version chimera vendored. Disable at runtime with `chimera serve --no-webui`. See [`docs/dev/webui.md`](docs/dev/webui.md) for the implementation notes.
+Experimental: `make build-with-webui` is identical to `make build` but flips `-DCHIMERA_WEBUI_EMBED=ON`, which embeds upstream llama.cpp's prebuilt web chat UI bundle (`GET /` + `/bundle.{js,css}`) into the chimera binary. This adds ~6 MB to the stripped binary (~7 MB unstripped) and needs no Node toolchain. The UI is pinned to whichever llama.cpp version chimera vendored. Disable at runtime with `chimera serve --no-webui`. See [`docs/dev/webui.md`](docs/dev/webui.md) for the implementation notes.
 
 ### System dependencies
 
-OpenSSL is required at link time (cpp-httplib uses it for TLS support inside the bundled HTTP server). On macOS this also pulls in the system Security and CoreFoundation frameworks. Install OpenSSL via your package manager (`brew install openssl@3` on macOS; `apt install libssl-dev` on Debian/Ubuntu) before running `make build`.
+The default build does not need OpenSSL. On macOS it links the system Security and CoreFoundation frameworks.
 
-On Windows, use one of the following methods:
-
-- `winget install -e --id ShiningLight.OpenSSL.Dev`
-
-- `vcpkg install openssl:x64-windows`
-
-- `choco install openssl -y`
-
-- `scoop install openssl`
-
-- Download directly from [Shining Light OpenSSL](https://slproweb.com/products/Win32OpenSSL.html).
+`chimera serve` is HTTP-only. Serve HTTPS through a reverse proxy such as nginx or caddy; see [`docs/serve.md`](docs/serve.md). The `CHIMERA_OPENSSL` build option links OpenSSL into cpp-httplib, but `serve` has no `--ssl-key-file` / `--ssl-cert-file` flags yet, so it does not enable HTTPS. Direct HTTPS is tracked in [`TODO.md`](TODO.md).
 
 ## Install
 
@@ -134,7 +124,7 @@ make smoke    # CLI plumbing only -- no model files needed
 make test     # smoke + end-to-end runs gated on models/ presence
 ```
 
-`scripts/test.py` skips end-to-end checks when the matching model file is absent (see the script for the lookup paths), so a fresh clone reports SKIP rather than FAIL. 62 tests total — typically 56 PASS + 6 SKIP-when-fixture-missing on a fresh checkout.
+`scripts/test.py` skips end-to-end checks when the matching model file is absent (see the script for the lookup paths), so a fresh clone reports SKIP rather than FAIL. Of the 62 tests, a fresh checkout typically reports 56 PASS and 6 SKIP for missing fixtures.
 
 That tests the tree you just built. To test a build artifact before it is released, `scripts/rat.py` (run artifact tests) unpacks the binary into `build/rat/` and drives it across every modality:
 
@@ -147,7 +137,7 @@ See [`docs/dev/rat.md`](docs/dev/rat.md) for the target list and the model regis
 
 ### Backends
 
-On macOS, Metal is enabled by default. For other backends, use the matching one-shot build target — each one rebuilds the third-party deps with the right `GGML_<BACKEND>=1` and configures chimera with `-DGGML_<BACKEND>=ON`:
+On macOS, Metal is enabled by default. For other backends, use the matching one-shot build target. Each one rebuilds the third-party deps with the right `GGML_<BACKEND>=1` and configures chimera with `-DGGML_<BACKEND>=ON`:
 
 ```bash
 make build-cuda      # NVIDIA CUDA
@@ -160,7 +150,7 @@ The backend toolkit (CUDA Toolkit, ROCm, oneAPI, or Vulkan SDK) must already be 
 
 The CUDA release binaries target `75-real;80-virtual`: native code for Turing (RTX 20, T4) and PTX for Ampere and newer. On Ampere and newer GPUs, the driver JIT-compiles kernels on first use; the first run can take 25 s or more. The driver caches the result in `~/.nv/ComputeCache` (Linux) or `%APPDATA%\NVIDIA\ComputeCache` (Windows), so later runs start fast. To keep the cache from evicting chimera's kernels, raise its cap with `CUDA_CACHE_MAXSIZE` (bytes; default 1 GiB, max 4 GiB), and in containers mount a persistent `CUDA_CACHE_PATH`. See [CUDA environment variables](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/environment-variables.html).
 
-On Windows (or any host without GNU make), drive the same build directly from `manage.py` — it runs the deps build and the cmake configure + build in one step:
+On Windows (or any host without GNU make), drive the same build directly from `manage.py`. It runs the deps build and the cmake configure + build in one step:
 
 ```bash
 python scripts/manage.py build_chimera --cuda      # NVIDIA CUDA
@@ -195,7 +185,7 @@ Use `--help` on any subcommand to see its options.
 
 ### Server (`serve`)
 
-`chimera serve` exposes an OpenAI-compatible HTTP API. With no extra flags it serves the text-LLM endpoints; opt-in flags enable additional surfaces that load the corresponding model alongside the LLM in the same process:
+`chimera serve` exposes an OpenAI-compatible HTTP API. With no extra flags it serves the text-LLM endpoints; opt-in flags add endpoints, each loading its model alongside the LLM in the same process:
 
 ```bash
 chimera serve -m model.gguf                                  # text-only
@@ -222,7 +212,7 @@ Supported endpoints, by default: `/v1/chat/completions`, `/v1/completions`, `/v1
 
 ### Vector store / RAG (`index`, `search`)
 
-A personal RAG index lives entirely in the local SQLite file (vendored SQLite + sqlite-vec). No external service required.
+A personal RAG index lives in the local SQLite file (vendored SQLite + sqlite-vec) and needs no external service.
 
 ```bash
 chimera index create -n notes -e models/bge-small-en-v1.5-q8_0.gguf
@@ -291,7 +281,7 @@ chimera sd -m models/sd-v1-5.gguf \
 
 ### Dropping modalities at build time
 
-llama.cpp is required (it is the LLM engine + slot scheduler + HTTP server context). whisper.cpp and stable-diffusion.cpp are modular: drop either to get a smaller binary, faster link, and zero dependency on that project's churn.
+llama.cpp is required (it is the LLM engine + slot scheduler + HTTP server context). whisper.cpp and stable-diffusion.cpp are modular: dropping either gives a smaller binary, a faster link, and no exposure to that project's upstream changes.
 
 ```bash
 # default: link both modalities if the static libs are present, skip otherwise
@@ -311,7 +301,7 @@ What disappears when a modality is OFF:
 | `WHISPER=OFF` | `chimera whisper` subcommand; `chimera serve --enable-audio`; `POST /v1/audio/{transcriptions,translations}`; `whisper.cpp` link API |
 | `SD=OFF` | `chimera sd` subcommand; `chimera serve --enable-image`; `POST /v1/images/{generations,edits,variations}`; stable-diffusion.cpp + stb_image_write link API |
 
-`gen --mmproj --image` (LLM vision pipeline) is **unaffected** by either flag — it routes through libmtmd (llama.cpp's vision pipeline), not chimera_sd.
+Neither flag affects `gen --mmproj --image`. It runs through libmtmd, llama.cpp's vision pipeline, and does not use chimera_sd.
 
 ### Line editing in `chat` (linenoise)
 
@@ -351,11 +341,11 @@ Build the lib with `python scripts/manage.py build -L`. Piped / redirected stdin
 | `build/libchimera_thirdparty.a` | Bundled C++ stack (llama, mtmd, server-context, cpp-httplib, whisper, sd, vendored libwebp / linenoise) | Normal link |
 | `build/libchimera_ggml.a` | ggml core + per-backend archives | **Whole-archive required** (otherwise GPU backends silently fail to register) |
 
-Two consumption surfaces:
+There are two C++ APIs.
 
-**Procedural** (`chimera/*.h`). Build a `LlamaCommonOptions` / `WhisperOptions` / `SdOptions` / `ServeOptions` and call `command_prompt`, `command_embed`, `command_tokenize`, `command_whisper`, `command_sd`, or `command_serve`. The lower-level helpers (`load_llama_model`, `new_llama_context`, `run_generation`, `make_sampler`, `chimera_whisper::transcribe`, `chimera_sd::generate`, ...) are exposed too for callers that want to drive the engines step-by-step.
+With the procedural API (`chimera/*.h`), you build a `LlamaCommonOptions` / `WhisperOptions` / `SdOptions` / `ServeOptions` and call `command_prompt`, `command_embed`, `command_tokenize`, `command_whisper`, `command_sd`, or `command_serve`. The lower-level helpers (`load_llama_model`, `new_llama_context`, `run_generation`, `make_sampler`, `chimera_whisper::transcribe`, `chimera_sd::generate`, ...) are exposed too for callers that want to drive the engines step-by-step.
 
-**OOP** (header-only, `#include "chimera.hpp"`). Persistent-handle classes load the model in the constructor and reuse it across calls: `chimera::Llama`, `chimera::Embedder`, `chimera::Tokenizer`, `chimera::Whisper`, `chimera::SD`, plus the `chimera::Server` wrapper. `Llama::generate` accepts a streaming callback (`std::function<void(std::string_view)>`) for library consumers that do not want stdout streaming. The header is not compiled into the archives; consumers include it at their call site and pay no overhead if they do not use it.
+The OOP layer (header-only, `#include "chimera.hpp"`) has persistent-handle classes that load the model in the constructor and reuse it across calls: `chimera::Llama`, `chimera::Embedder`, `chimera::Tokenizer`, `chimera::Whisper`, `chimera::SD`, plus the `chimera::Server` wrapper. `Llama::generate` accepts a streaming callback (`std::function<void(std::string_view)>`) for library consumers that do not want stdout streaming. The header is not compiled into the archives; consumers include it at their call site and pay no overhead if they do not use it.
 
 Example:
 
@@ -373,7 +363,7 @@ int main() {
 }
 ```
 
-**Python** (`bindings/`). A [nanobind](https://github.com/wjakob/nanobind) wrapper over the OOP layer exposes the same classes as a `chimera` Python module. Build with `make bindings` (auto-provisions the toolchain via `uv`) or `uv pip install ./bindings`. See [`docs/bindings.md`](docs/bindings.md). This is chimera's own in-repo binding; the sibling [cyllama](https://github.com/shakfu/cyllama) and [inferna](https://github.com/shakfu/inferna) projects bind upstream llama.cpp / whisper.cpp / sd.cpp directly via Cython and nanobind respectively.
+The Python bindings (`bindings/`) are a [nanobind](https://github.com/wjakob/nanobind) wrapper over the OOP layer. They expose the same classes as a `chimera` Python module. Build with `make bindings`, which provisions the toolchain via `uv`, or with `uv pip install ./bindings`. See [`docs/bindings.md`](docs/bindings.md), and [Related projects](#related-projects) for the sibling bindings.
 
 ```python
 import chimera
@@ -381,21 +371,21 @@ llm = chimera.Llama("Qwen3-1.7B-Q4_0.gguf")
 print(llm.generate("What is the capital of France?"))
 ```
 
-`tests/external/` is a standalone CMake project that links the three archives the way a non-CMake consumer would and exercises both C++ surfaces end to end. See it for the exact link recipe (`-Wl,-force_load` on macOS, `--whole-archive` group on Linux, `/WHOLEARCHIVE:` on Windows). Run with `make test-external-smoke` (uses CTest under the hood; `make test-external-oop` filters to the OOP-layer lane).
+`tests/external/` is a standalone CMake project that links the three archives the way a non-CMake consumer would and exercises both C++ APIs end to end. See it for the exact link recipe (`-Wl,-force_load` on macOS, `--whole-archive` group on Linux, `/WHOLEARCHIVE:` on Windows). Run with `make test-external-smoke` (uses CTest under the hood; `make test-external-oop` filters to the OOP-layer lane).
 
 Reading order for embedders:
 
-1. [`docs/dev/combine_archives.md`](docs/dev/combine_archives.md) — the three-archive link contract, why whole-archiving ggml is non-optional, validation plan.
+1. [`docs/dev/combine_archives.md`](docs/dev/combine_archives.md): the three-archive link contract, why ggml must be whole-archived, and the validation plan.
 
-2. [`docs/dev/oop-layer.md`](docs/dev/oop-layer.md) — `chimera.hpp` design (persistent-handle semantics, dirty-options policy, streaming hook, upstream-drift guards).
+2. [`docs/dev/oop-layer.md`](docs/dev/oop-layer.md): `chimera.hpp` design (persistent-handle semantics, dirty-options policy, streaming hook, upstream-drift guards).
 
-3. [`docs/bindings.md`](docs/bindings.md) — the Python bindings over the OOP layer: build/install, usage, and the GIL / exceptions / string-options notes.
+3. [`docs/bindings.md`](docs/bindings.md): the Python bindings over the OOP layer, covering build/install, usage, and the GIL / exceptions / string-options notes.
 
 ## Related projects
 
 If you want the same capabilities from Python instead of a native binary, see [cyllama](https://github.com/shakfu/cyllama) or [inferna](https://github.com/shakfu/inferna), chimera's sibling projects that expose llama.cpp, whisper.cpp, and stable-diffusion.cpp as Cython and nanobind bindings respectively.
 
-[chimera-desktop](https://github.com/shakfu/chimera-desktop) is a showcase desktop app that uses chimera from a Tauri shell with chimera-specific features such as a persisted-chat browser and sidecar-status bar.
+[chimera-desktop](https://github.com/shakfu/chimera-desktop) is a Tauri desktop app built on chimera. It adds chimera-specific features such as a persisted-chat browser and sidecar-status bar.
 
 ## Origin
 
@@ -403,4 +393,4 @@ chimera was originally developed inside the [cyllama](https://github.com/shakfu/
 
 ## License
 
-MIT. The vendored third-party libraries carry their own licenses (all MIT or permissive equivalents) — see their respective `thirdparty/<project>/LICENSE` files after running `make deps`.
+MIT. The vendored third-party libraries carry their own licenses (all MIT or similarly permissive). See their `thirdparty/<project>/LICENSE` files after running `make deps`.

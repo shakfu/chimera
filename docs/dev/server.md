@@ -89,10 +89,14 @@ static_lib(LIB_SERVER_CONTEXT "${LLAMACPP_LIB}" "server-context")
 static_lib(LIB_CPP_HTTPLIB    "${LLAMACPP_LIB}" "cpp-httplib")
 set(LLAMACPP_SRC_AUX "${LLAMACPP_DIR}/src-aux")
 
-# OpenSSL is now required: cpp-httplib was built with LLAMA_OPENSSL=ON,
-# so libcpp-httplib.a references X509_*, SSL_*, EVP_*, etc.
-find_package(OpenSSL REQUIRED)
-list(APPEND SYSTEM_LIBS OpenSSL::SSL OpenSSL::Crypto)
+# OpenSSL is opt-in. With CHIMERA_OPENSSL=ON, cpp-httplib was built with
+# LLAMA_OPENSSL=ON and libcpp-httplib.a references SSL_*, EVP_*, etc.
+option(CHIMERA_OPENSSL "Link OpenSSL statically into cpp-httplib (serve has no TLS flags yet; see TODO.md)" OFF)
+if(CHIMERA_OPENSSL)
+    set(OPENSSL_USE_STATIC_LIBS TRUE)
+    find_package(OpenSSL REQUIRED)
+    list(APPEND SYSTEM_LIBS OpenSSL::SSL OpenSSL::Crypto)
+endif()
 
 # macOS-only: cpp-httplib reads trust anchors from the system keychain
 # via SecCertificateCopyData / SecTrustCopyAnchorCertificates.
@@ -318,13 +322,15 @@ We currently surface this as a generic `image generation failed` HTTP
 
 For now: document in the changelog, leave the broad error message in place.
 
-### 6.5 OpenSSL is a hard new dependency — [resolved]
+### 6.5 OpenSSL dependency -- [resolved: opt-in]
 
-cpp-httplib was already a transitive dep, but `LLAMA_OPENSSL=ON` in `manage.py` means we now pull in libssl/libcrypto symbols. On macOS that also drags in the system Security and CoreFoundation frameworks (`SecCertificateCopyData` / `SecTrustCopyAnchorCertificates`) because cpp-httplib reads the trust store from the keychain.
+OpenSSL is opt-in via `CHIMERA_OPENSSL` (default OFF). See `CMakeLists.txt` and README "System dependencies" for the build recipe.
 
-For Linux distros this is essentially zero friction. For Windows the OpenSSL search path may need `OPENSSL_ROOT_DIR` set explicitly.
+`chimera serve` is HTTP-only with or without it. Upstream starts an `httplib::SSLServer` only when `common_params::ssl_file_key` and `ssl_file_cert` are set, and chimera exposes no flags for them. Direct HTTPS is tracked in `TODO.md`.
 
-If we ever want a no-OpenSSL build, the move is to flip `LLAMA_OPENSSL=OFF` in `manage.py` and accept that HTTPS-fetch features (LoRA URLs, HF download via `common`) stop working.
+Without OpenSSL, llama.cpp's `common/http.h` also rejects outbound `https` URLs. No chimera feature fetches over HTTPS: the CLI skips `--hf-repo` / `--model-url` (see `cli-api-coverage.md`), and `--lora` takes a local path.
+
+On Windows, CMake may need `OPENSSL_ROOT_DIR` to find OpenSSL.
 
 ### 6.6 Double-init of llama_backend — [resolved]
 
@@ -385,7 +391,7 @@ Ordered roughly by ROI per implementation effort. None of these is blocking.
 
 3. **Multi-tenancy.** Multiple LLMs loadable simultaneously, route by request's `model` field. Today we set `model_alias` to the loaded name and ignore `model`. Doing this properly is the `is_router_server` path in upstream's `server.cpp`; effectively a rewrite of `command_serve`. See `docs/dev/server-router-mode.md` for the wontfix decision record.
 
-4. **HTTPS direct serving.** `--ssl-cert-file` / `--ssl-key-file`. The machinery is in cpp-httplib; would mean wiring it through `server_http_context::init`. Most deployments will use a reverse proxy instead.
+4. **HTTPS direct serving.** `--ssl-cert-file` / `--ssl-key-file`. Upstream's `server_http_context::init` already starts an `SSLServer` when `common_params::ssl_file_key` / `ssl_file_cert` are set; chimera needs to set them and build with `CHIMERA_OPENSSL=ON`. Steps in `TODO.md`.
 
 5. **Authentication beyond `--api-key`.** The current single-key bearer-token check is enough for "behind a VPN"; multi-tenant deployments will want JWT or per-key rate limiting.
 

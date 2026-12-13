@@ -197,7 +197,7 @@ Useful when triaging "is this our bug or theirs":
 
 - SQLite + sqlite-vec: amalgamation drop-ins. FTS5, vec0 virtual tables.
 
-- OpenSSL: TLS + `EVP_sha256` for embedding-cache fingerprints.
+- OpenSSL (opt-in, `CHIMERA_OPENSSL`): TLS in cpp-httplib. `chimera serve` has no TLS flags yet, so it is unused (see `TODO.md`). Embedding-cache fingerprints use CommonCrypto on Apple and a vendored SHA-256 elsewhere.
 
 - Header-only: nlohmann/json, CLI11, rang, linenoise, stb_image.
 

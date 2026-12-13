@@ -13,7 +13,7 @@
 // Previously this called OpenSSL's EVP_* API; that pulled the entire
 // libssl/libcrypto dynamic-link burden onto the chimera binary for one
 // SHA-256 call site. See CHIMERA_OPENSSL CMake option (CMakeLists.txt) --
-// OpenSSL is now opt-in (for HTTPS in `chimera serve` only).
+// OpenSSL is now opt-in (TLS in cpp-httplib only).
 #if defined(__APPLE__)
 #  define COMMON_DIGEST_FOR_OPENSSL 0
 #  include <CommonCrypto/CommonDigest.h>

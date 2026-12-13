@@ -431,11 +431,11 @@ endif()
 # OpenMP by default so find_package fails silently and ggml builds
 # without OpenMP -- nothing to link.
 # OpenSSL is opt-in. When CHIMERA_OPENSSL=ON, cpp-httplib (built by
-# manage.py with LLAMA_OPENSSL=True) gains HTTPS support and chimera
+# manage.py with LLAMA_OPENSSL=True) gains TLS support and chimera
 # links the OpenSSL .a archives STATICALLY so the released binary is
 # portable across macOS machines (no /opt/homebrew/opt/openssl@3/...
-# dylib dependency). When OFF (the default), `chimera serve` is
-# HTTP-only and the release has no OpenSSL dependency at all.
+# dylib dependency). `chimera serve` stays HTTP-only either way: it has
+# no --ssl-key-file / --ssl-cert-file yet (see TODO.md).
 #
 # IMPORTANT: this option must match the build-time setting passed to
 # manage.py. The two sides agree via the CHIMERA_OPENSSL environment
@@ -443,7 +443,7 @@ endif()
 # configure chimera with -DCHIMERA_OPENSSL=ON. Mismatch causes link
 # failure (undefined SSL/Crypto symbols if cpp-httplib was built with
 # OpenSSL but chimera doesn't link it, or vice versa).
-option(CHIMERA_OPENSSL "Enable HTTPS in `chimera serve` (statically links OpenSSL)" OFF)
+option(CHIMERA_OPENSSL "Link OpenSSL statically into cpp-httplib (serve has no TLS flags yet; see TODO.md)" OFF)
 if(CHIMERA_OPENSSL)
     set(OPENSSL_USE_STATIC_LIBS TRUE)
     find_package(OpenSSL REQUIRED)

@@ -70,6 +70,17 @@
 
 ### Server — deferred routes / features
 
+- [ ] HTTPS in `chimera serve`. `CHIMERA_OPENSSL=ON` compiles TLS into cpp-httplib, but `serve` never sets `common_params::ssl_file_key` / `ssl_file_cert`, so upstream's `server-http.cpp` always starts a plain `httplib::Server`. Reopened from the wontfix list: a cert is read at startup, so rotating one needs a restart, not a rebuild. Steps:
+  1. Add `ssl_key_file` and `ssl_cert_file` to `ServeOptions` (`src/chimera/chimera.h`).
+  2. Add `--ssl-key-file` / `--ssl-cert-file` next to `--host` / `--port` in `src/chimera_cli/chimera.cpp`, with upstream's env names `LLAMA_ARG_SSL_KEY_FILE` / `LLAMA_ARG_SSL_CERT_FILE`.
+  3. Copy both into `params.ssl_file_key` / `params.ssl_file_cert` where `chimera_serve.cpp` sets `params.port`. Reject one flag without the other: upstream silently serves plain HTTP in that case.
+  4. Check that the `listening on` line and any printed URLs use `https://` when TLS is on.
+  5. Bind both fields in `bindings/chimera_ext.cpp` (`def_rw`); `bindings/tests/test_binding_coverage.py` fails until they are.
+  6. Smoke tests on the default build: both flags exit non-zero with upstream's "built without SSL support"; one flag alone is rejected.
+  7. Opt-in test target (e.g. `make test-https`): build with `CHIMERA_OPENSSL=1` + `-DCHIMERA_OPENSSL=ON`, make a self-signed cert with `openssl req -x509`, start `serve`, and `curl --cacert` `/health`.
+  8. Decide whether release binaries ship with OpenSSL. They do not today (no workflow sets `CHIMERA_OPENSSL`), so without this HTTPS stays source-build only. Shipping it means static OpenSSL on every leg, an OpenSSL install on the Windows runners, and a larger binary; measure the size.
+  9. Docs: `CMakeLists.txt` `CHIMERA_OPENSSL` option text, the not-bound list at the top of `chimera_serve.cpp`, `docs/serve.md` (TLS section and the not-supported list), `docs/dev/cli-api-coverage.md`, `docs/dev/server.md` 6.5, README "System dependencies", CHANGELOG.
+
 - [ ] SSE for image generation progress on `/v1/images/*`. Pick a client convention; OpenAI's spec doesn't define one. SD already reports step-by-step progress to the callback we currently route to stderr.
 
 ### RAG / SQLite
@@ -106,6 +117,4 @@ Recorded so the same proposals aren't re-litigated from scratch. Each was consid
 
 - **Multi-tenancy / `is_router_server`** — multiple LLMs in one process, routed by the request's `model` field. Effectively a rewrite of `command_serve` for a deployment shape chimera isn't aimed at (one process = one model is core to the busybox identity). Users who need multi-model routing should run one chimera per model behind a real reverse proxy. Wontfix. See [`docs/dev/server-router-mode.md`](docs/dev/server-router-mode.md) for the full decision record (architecture, port cost, the concurrency / single-GPU analysis, when to revisit).
 
-- **HTTPS direct serving** (`--ssl-cert-file` / `--ssl-key-file`) — cpp-httplib supports it but a reverse proxy (nginx, caddy, Cloudflare, etc.) is the right place to terminate TLS for any deployment that cares. Adding it here means rebuilding chimera every time a cert rotates. Wontfix.
-
-- **Auth beyond `--api-key`** — JWT, per-key rate limiting, multi-tenant auth. Same reasoning as HTTPS: reverse proxies and API gateways solve this an order of magnitude better than chimera can. Wontfix.
+- **Auth beyond `--api-key`** — JWT, per-key rate limiting, multi-tenant auth. Reverse proxies and API gateways solve this an order of magnitude better than chimera can. Wontfix.
