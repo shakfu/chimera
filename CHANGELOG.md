@@ -2,6 +2,23 @@
 
 All notable changes to chimera will be documented in this file. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1]
+
+### Changed
+
+- **Update llama.cpp to v1.1.1 (b12977)** (from b12359). Three build breaks:
+  - Upstream moved the web UI from `tools/ui/` to `ui/apps/chat/`, so `make deps` failed copying `ui.h.in` even with the web UI off. Staged assets moved from `src-aux/ui/tools/ui/dist/` to `src-aux/ui/ui/apps/chat/dist/`, matching the path `ui-assets.cmake` now expects.
+  - `ggml-metal-pin-msl-version-set-lang.patch` no longer applied because upstream added a constant above the first hunk. The patch was rebased with unchanged content.
+  - `libllama-common.a` now calls `llama_print_build_info()`, which chimera's `llama_build_info_shim.cpp` lacked, so the link failed. See below.
+
+- **chimera links upstream's build info instead of a shim.** `llama_build_info_shim.cpp` hand-copied upstream's generated `build-info.cpp` and broke when upstream added a function. `libchimera_thirdparty.a` also already bundled `libllama-common-base.a`, so external consumers got two definitions of each symbol. chimera now links `libllama-common-base.a`. `system_fingerprint` and the Hugging Face User-Agent change from `chimera` to `b12977-<commit>`. `manage.py` passes `LLAMA_BUILD_NUMBER` because the shallow clone made upstream's commit count 1.
+
+- **Decoding uses `llama_process` and `llama_batch_ext`.** b12977 deprecates `llama_decode`, `llama_batch_get_one` and `mtmd_helper_support_video`. The new batch API does not infer positions, so `decode_seq0()` continues sequence 0 from its last cached position, as `llama_batch_get_one` did. Embedding batches mark every token as an output; otherwise upstream overrides them and logs a warning.
+
+- **`serve` answers upstream's new `/tools/tasks` routes with 403.** They manage background tool tasks and need `--tools`, which chimera does not expose. Same treatment as `/tools`.
+
+- **`make test-external-smoke` links OpenSSL only when the archives were built with `CHIMERA_OPENSSL=ON`**, read from their `CMakeCache.txt` as `bindings/` already does. It used to require OpenSSL unconditionally, and failed when a Homebrew upgrade left the cached OpenSSL paths stale.
+
 ## [1.0.0]
 
 chimera's version follows the llama.cpp and ggml 1.0.0 releases it builds on.

@@ -8,7 +8,7 @@ into two static libraries.
                            /WHOLEARCHIVE on Windows) so the backend
                            static initializers actually run.
 
-  libchimera_thirdparty.a  everything else: llama, llama-common, mtmd,
+  libchimera_thirdparty.a  everything else: llama, llama-common(-base), mtmd,
                            server-context, cpp-httplib, vendor-hash, whisper, sd,
                            vendored libwebp / libwebm, linenoise.
                            Linked normally so unused members get pruned.

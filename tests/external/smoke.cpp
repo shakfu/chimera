@@ -10,7 +10,7 @@
 //   3. chimera's own symbols resolve: we call a no-op chimera helper
 //      to force a reference into libchimera.a.
 //   4. (Optional, gated on CHIMERA_SMOKE_MODEL=<path/to/model.gguf>)
-//      Actually load a model and run llama_decode() once. This proves
+//      Actually load a model and run llama_process() once. This proves
 //      the linked library can produce compute, not just symbols and
 //      backend registrations.
 //
@@ -295,9 +295,17 @@ int main() {
     }
     std::printf("inference probe: tokenized to %d tokens\n", (int)n_tokens);
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), n_tokens);
-    if (llama_decode(ctx, batch) != 0) {
-        std::fprintf(stderr, "FAIL: llama_decode returned non-zero\n");
+    llama_batch_ext * batch = llama_batch_ext_init(ctx);
+    for (int32_t i = 0; i < n_tokens; ++i) {
+        const int32_t   idx = llama_batch_ext_add_token(batch, 0, tokens[i]);
+        const llama_pos pos = i;
+        llama_batch_ext_set_pos(batch, idx, &pos);
+    }
+    llama_batch_ext_set_output_logits(batch, n_tokens - 1, true);
+    const int32_t rc = llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch);
+    llama_batch_ext_free(batch);
+    if (rc != 0) {
+        std::fprintf(stderr, "FAIL: llama_process returned %d\n", (int)rc);
         llama_free(ctx);
         llama_model_free(model);
         return 1;

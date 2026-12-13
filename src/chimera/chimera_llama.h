@@ -76,7 +76,7 @@ struct ChimeraVideoBitmap {
 //   timestamp_ms: interval for timestamp text chunks; 0 disables them.
 //   ffmpeg_dir:   directory holding ffmpeg/ffprobe; empty searches PATH.
 // Caller owns the result: wrap .bitmap in MtmdBitmapPtr and .video in
-// MtmdVideoPtr. Requires mtmd_helper_support_video(mctx) == true.
+// MtmdVideoPtr. Requires mtmd_helper_get_capabilities(model, mctx).video.
 ChimeraVideoBitmap load_video_lazy_bitmap(
     mtmd_context * mctx, const std::string & path,
     float fps_target, int64_t timestamp_ms, const std::string & ffmpeg_dir);
@@ -134,6 +134,14 @@ LoraAdapters load_loras(llama_model *                    model,
 void decode_tokens(llama_context *                ctx,
                    const std::vector<llama_token> & tokens,
                    int32_t                          n_batch);
+
+// Decode n tokens (n <= llama_n_batch(ctx)) on sequence 0, continuing after
+// its last cached position. Outputs the last token, or every token with
+// output_all. Returns llama_process()'s code, or -1 if the batch is full.
+int32_t decode_seq0(llama_context *     ctx,
+                    const llama_token * tokens,
+                    int32_t             n,
+                    bool                output_all = false);
 
 // Sentinels match upstream defaults so unset means "leave the chain alone".
 struct ReasoningBudgetParams {

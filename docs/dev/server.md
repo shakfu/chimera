@@ -103,9 +103,9 @@ endif()
 
 `src/chimera/CMakeLists.txt` adds `chimera_serve.cpp` to the target's source list, pulls in `server-http.cpp` from `src-aux/`, and links `LIB_SERVER_CONTEXT` + `LIB_CPP_HTTPLIB` on every platform.
 
-### `llama_build_info_shim.cpp`
+### Build info
 
-`libserver-context.a` (specifically `server-task.cpp`'s `to_json_oaicompat_chat_stream`) and `libllama-common.a` (download.cpp, hf-cache.cpp) both reference `llama_build_info()`. Upstream generates that string from `common/build-info.cpp.in` at configure time. chimera's shim now returns the literal `"chimera"`; that string surfaces as the `system_fingerprint` field in OpenAI responses.
+`libserver-context.a` and `libllama-common.a` reference `llama_build_info()` and its siblings. They come from upstream's generated `common/build-info.cpp`, in `libllama-common-base.a`, which chimera links. `llama_build_info()` returns `b<N>-<commit>` and surfaces as `system_fingerprint` in OpenAI responses and in the Hugging Face download User-Agent. `manage.py` passes `LLAMA_BUILD_NUMBER` from `LLAMACPP_VERSION`, because the shallow clone makes upstream's commit count 1. Before 1.1.1 a chimera shim returned `"chimera"` instead.
 
 ---
 

@@ -97,8 +97,8 @@ PATCH_DIR = Path(__file__).resolve().parent / "patches"
 
 # Version block. CMakeLists.txt parses these four constants out of this file
 # to stamp the chimera binary at compile time. Keep names and "X = "Y"" form.
-CHIMERA_VERSION = "1.0.0"
-LLAMACPP_VERSION = "b12359"  # equivalent to v1.0.0
+CHIMERA_VERSION = "1.1.1"
+LLAMACPP_VERSION = "b12977"  # equivalent to v1.1.1
 # Compiled against llama.cpp's ggml, not its own; see WhisperCppBuilder.build.
 WHISPERCPP_VERSION = "v1.9.5"
 # Floor: master-883. From master-817 sd.cpp calls ops that exist only in
@@ -752,10 +752,15 @@ class LlamaCppBuilder(GgmlBuilder):
     extra_libs: list[str] = [
         "llama",
         "llama-common",
+        "llama-common-base",
         "mtmd",
         "server-context",
         "cpp-httplib",
     ]
+
+    def _build_number_options(self) -> dict[str, Any]:
+        m = re.fullmatch(r"b(\d+)", self.version)
+        return {"LLAMA_BUILD_NUMBER": int(m.group(1))} if m else {}
 
     def get_backend_cmake_options(self) -> dict[str, Any]:
         options: dict[str, Any] = {}
@@ -928,17 +933,16 @@ class LlamaCppBuilder(GgmlBuilder):
         # if the file was already patched in this staging cycle.
         self._patch_server_http_payload_cap(src_aux / "server-http.cpp")
         # Webui generator + assets. Upstream generates ui.cpp/ui.h with
-        # `scripts/ui-assets.cmake` from `tools/ui/ui.{h,cpp}.in` (this
-        # replaced the `tools/ui/embed.cpp` host helper after v0.4.0). The
-        # script resolves templates as <LLAMA_SOURCE_DIR>/tools/ui/ and
+        # `scripts/ui-assets.cmake` from `ui/apps/chat/ui.{h,cpp}.in`. The
+        # script resolves templates as <LLAMA_SOURCE_DIR>/ui/apps/chat/ and
         # prebuilt assets as <UI_SOURCE_DIR>/dist/, so the files are staged
         # under src-aux/ui/ in upstream's relative layout and the script
         # runs unmodified. Staging is unconditional so CHIMERA_WEBUI_EMBED
         # can flip without re-running this builder.
         #
         # No prebuilt assets live in the source tree; `npm install && npm
-        # run build` in `tools/ui/` writes them to `tools/ui/dist/`
-        # (upstream's own LLAMA_BUILD_UI build writes `build/tools/ui/dist/`).
+        # run build` in `ui/apps/chat/` writes them to `ui/apps/chat/dist/`
+        # (upstream's own LLAMA_BUILD_UI build writes `build/ui/apps/chat/dist/`).
         # The whole dist tree is staged verbatim: the SvelteKit/PWA build
         # hashes JS/CSS under _app/immutable/.
         #
@@ -946,7 +950,8 @@ class LlamaCppBuilder(GgmlBuilder):
         # top-level CMake probe also checks) wins. If none has it, embed ON
         # fails at configure time and AUTO resolves to OFF.
         ui_aux = src_aux / "ui"
-        ui_tmpl_aux = ui_aux / "tools" / "ui"
+        ui_src = self.src_dir / "ui" / "apps" / "chat"
+        ui_tmpl_aux = ui_aux / "ui" / "apps" / "chat"
         (ui_aux / "scripts").mkdir(parents=True, exist_ok=True)
         ui_tmpl_aux.mkdir(parents=True, exist_ok=True)
         self.copy(
@@ -954,23 +959,20 @@ class LlamaCppBuilder(GgmlBuilder):
             ui_aux / "scripts" / "ui-assets.cmake",
         )
         for tmpl in ("ui.h.in", "ui.cpp.in"):
-            self.copy(self.src_dir / "tools" / "ui" / tmpl, ui_tmpl_aux / tmpl)
-        # Drop outputs of the pre-v0.4.1 layout so nothing reads them.
+            self.copy(ui_src / tmpl, ui_tmpl_aux / tmpl)
+        # Drop outputs of earlier layouts so nothing reads them.
+        self.remove(ui_aux / "tools", silent=True)
         self.remove(src_aux / "webui", silent=True)
         self.remove(src_aux / "ui-embed.cpp", silent=True)
 
         webui_aux = ui_tmpl_aux / "dist"
         webui_sentinel = "index.html"
         candidate_dirs = [
-            (self.src_dir / "tools" / "server" / "public", "pre-b9200 layout"),
             (
-                self.src_dir / "build" / "tools" / "ui" / "dist",
-                "post-b9200 layout, upstream-built",
+                self.src_dir / "build" / "ui" / "apps" / "chat" / "dist",
+                "upstream-built",
             ),
-            (
-                self.src_dir / "tools" / "ui" / "dist",
-                "post-b9200 layout, operator-built (in-tree)",
-            ),
+            (ui_src / "dist", "operator-built (in-tree)"),
         ]
         chosen = None
         for candidate, label in candidate_dirs:
@@ -996,7 +998,7 @@ class LlamaCppBuilder(GgmlBuilder):
                 )
             self.log.info(
                 "  To enable embed: run "
-                f"`cd {self.src_dir / 'tools' / 'ui'} && npm install && npm run build`, "
+                f"`cd {ui_src} && npm install && npm run build`, "
                 "then re-run this builder. See docs/dev/webui.md."
             )
 
@@ -1048,6 +1050,9 @@ class LlamaCppBuilder(GgmlBuilder):
             # CHIMERA_WEBUI_EMBED CMake option. _copy_headers() stages them
             # and the prebuilt assets into src-aux/ui/ unconditionally.
             LLAMA_BUILD_SERVER=True,
+            # Upstream counts commits for the build number, which a shallow
+            # clone reports as 1. Matters for `system_fingerprint`.
+            **self._build_number_options(),
             LLAMA_BUILD_WEBUI=False,
             LLAMA_BUILD_TESTS=False,
             LLAMA_BUILD_EXAMPLES=False,
@@ -1066,6 +1071,8 @@ class LlamaCppBuilder(GgmlBuilder):
 
         self.lib.mkdir(parents=True, exist_ok=True)
         self.copy_lib(self.build_dir, "common", "llama-common", self.lib)
+        # Generated build-info.cpp (llama_build_info() & co).
+        self.copy_lib(self.build_dir, "common", "llama-common-base", self.lib)
         # cpp-httplib is now a hard dep (was optional when SERVER=OFF). Drop
         # required=False so a missing artifact becomes a visible build error
         # rather than a silent skip that explodes at chimera link time.
@@ -2106,14 +2113,19 @@ class Application(ShellCmd, metaclass=MetaCommander):
                             "ui.cpp/ui.h generator; chimera stages + runs it with `cmake -P`",
                         ),
                         (
-                            "tools/ui/ui.h.in",
+                            "ui/apps/chat/ui.h.in",
                             "required",
                             "ui.h template consumed by ui-assets.cmake",
                         ),
                         (
-                            "tools/ui/ui.cpp.in",
+                            "ui/apps/chat/ui.cpp.in",
                             "required",
                             "ui.cpp template consumed by ui-assets.cmake",
+                        ),
+                        (
+                            "tools/ui/ui.h.in",
+                            "info",
+                            "post-v0.4.0 template location (b12359 had it; moved to ui/apps/chat/ by b12977)",
                         ),
                         (
                             "tools/ui/embed.cpp",
@@ -2136,9 +2148,9 @@ class Application(ShellCmd, metaclass=MetaCommander):
                             "b9200..b9317 static ui header (removed at b9318; chimera now generates it)",
                         ),
                         (
-                            "tools/ui/dist/index.html",
+                            "ui/apps/chat/dist/index.html",
                             "info",
-                            "operator-built prebuilt webui asset (absent unless `npm run build` was run in tools/ui/)",
+                            "operator-built prebuilt webui asset (absent unless `npm run build` was run in ui/apps/chat/)",
                         ),
                     ],
                 }
@@ -2332,7 +2344,9 @@ class Application(ShellCmd, metaclass=MetaCommander):
             #     hard-coded xxd.cmake copy.
             #   - after v0.4.0, `tools/ui/embed.cpp` was deleted in favour of
             #     `scripts/ui-assets.cmake` + `tools/ui/ui.{h,cpp}.in`. Those
-            #     three are now "required".
+            #     three became "required".
+            #   - by b12977 the templates moved to `ui/apps/chat/`, and
+            #     ui-assets.cmake resolves them there.
             #
             # SD currently has no probes — its surface is small and the
             # header-diff covers it. Add entries to comp["probes"] above
@@ -2347,6 +2361,7 @@ class Application(ShellCmd, metaclass=MetaCommander):
                 "mid_header": False,
                 "embed": False,
                 "templates": False,
+                "templates_tools": False,
                 "assets": False,
             }
             comp_missing: list[str] = []
@@ -2363,41 +2378,50 @@ class Application(ShellCmd, metaclass=MetaCommander):
                     webui_layout["mid_header"] = exists
                 elif path == "tools/ui/embed.cpp":
                     webui_layout["embed"] = exists
-                elif path == "tools/ui/ui.h.in":
+                elif path == "ui/apps/chat/ui.h.in":
                     webui_layout["templates"] = exists
-                elif path == "tools/ui/dist/index.html":
+                elif path == "tools/ui/ui.h.in":
+                    webui_layout["templates_tools"] = exists
+                elif path == "ui/apps/chat/dist/index.html":
                     webui_layout["assets"] = exists
 
             print()
             if webui_layout["templates"]:
                 print(
-                    "  webui layout: post-v0.4.0 (scripts/ui-assets.cmake fills tools/ui/ui.{h,cpp}.in)"
+                    "  webui layout: ui/apps/chat (scripts/ui-assets.cmake fills ui/apps/chat/ui.{h,cpp}.in)"
                 )
                 if webui_layout["assets"]:
                     print(
-                        "  → CHIMERA_WEBUI_EMBED=ON works (operator-built assets present in tools/ui/dist/)."
+                        "  → CHIMERA_WEBUI_EMBED=ON works (operator-built assets present in ui/apps/chat/dist/)."
                     )
                 else:
                     print("  → CHIMERA_WEBUI_EMBED=ON needs assets first: run")
                     print(
-                        "    `npm install && npm run build` inside tools/ui/, then re-stage."
+                        "    `npm install && npm run build` inside ui/apps/chat/, then re-stage."
                     )
                     print(
                         "    CHIMERA_WEBUI_EMBED=OFF (default) is unaffected — chimera generates an empty stub."
                     )
+            elif webui_layout["templates_tools"]:
+                print(
+                    "  webui layout: v0.4.1..b12359+ (templates in tools/ui/)"
+                )
+                print(
+                    "  → chimera stages ui/apps/chat/. Pin at or after b12977."
+                )
             elif webui_layout["embed"]:
                 print(
                     "  webui layout: b9318..v0.4.0 (host tools/ui/embed.cpp generates ui.cpp/ui.h)"
                 )
                 print(
-                    "  → chimera's ui-assets.cmake path does NOT match this ref. Pin after v0.4.0."
+                    "  → chimera's ui-assets.cmake path does NOT match this ref. Pin at or after b12977."
                 )
             elif webui_layout["mid_header"]:
                 print(
                     "  webui layout: b9200..b9317 (static tools/ui/ui.h, xxd-baked assets)"
                 )
                 print(
-                    "  → chimera's ui-assets.cmake path does NOT match this ref. Pin after v0.4.0."
+                    "  → chimera's ui-assets.cmake path does NOT match this ref. Pin at or after b12977."
                 )
             elif webui_layout["old"]:
                 print(

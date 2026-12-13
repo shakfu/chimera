@@ -123,12 +123,12 @@ message(STATUS "linenoise:              ${CHIMERA_LINENOISE} -> link=${CHIMERA_L
 #          version chimera vendored, so the UI lifecycle is coupled to the
 #          chimera release cadence.
 #   OFF  = no webui routes; default. Binary stays lean.
-#   AUTO = ON if thirdparty/llama.cpp/src-aux/ui/tools/ui/dist/ exists, else OFF.
+#   AUTO = ON if thirdparty/llama.cpp/src-aux/ui/ui/apps/chat/dist/ exists, else OFF.
 # Disable at runtime regardless of build choice with `chimera serve --no-webui`.
 set(CHIMERA_WEBUI_EMBED "OFF" CACHE STRING "Embed llama.cpp web UI (ON / OFF / AUTO)")
 set_property(CACHE CHIMERA_WEBUI_EMBED PROPERTY STRINGS "AUTO" "ON" "OFF")
 
-set(_webui_probe "${CMAKE_SOURCE_DIR}/thirdparty/llama.cpp/src-aux/ui/tools/ui/dist/index.html")
+set(_webui_probe "${CMAKE_SOURCE_DIR}/thirdparty/llama.cpp/src-aux/ui/ui/apps/chat/dist/index.html")
 set(CHIMERA_LINK_WEBUI OFF)
 if("${CHIMERA_WEBUI_EMBED}" STREQUAL "ON")
     if(NOT EXISTS "${_webui_probe}")
@@ -136,7 +136,7 @@ if("${CHIMERA_WEBUI_EMBED}" STREQUAL "ON")
             "CHIMERA_WEBUI_EMBED=ON but ${_webui_probe} not found.\n"
             "llama.cpp no longer ships the prebuilt assets in\n"
             "the source tree; build them first, then re-stage:\n"
-            "  (cd build/llama.cpp/tools/ui && npm install && npm run build)\n"
+            "  (cd build/llama.cpp/ui/apps/chat && npm install && npm run build)\n"
             "  python scripts/manage.py build --llama-cpp --sd-shared-ggml\n"
             "See docs/dev/webui.md sections 2.1 and 10.")
     endif()
@@ -346,6 +346,7 @@ endfunction()
 # -----------------------------------------------------------------------------
 static_lib(LIB_LLAMA           "${LLAMACPP_LIB}" "llama")
 static_lib(LIB_LLAMA_COMMON    "${LLAMACPP_LIB}" "llama-common")
+static_lib(LIB_LLAMA_COMMON_BASE "${LLAMACPP_LIB}" "llama-common-base")
 static_lib(LIB_GGML            "${LLAMACPP_LIB}" "ggml")
 static_lib(LIB_GGML_BASE       "${LLAMACPP_LIB}" "ggml-base")
 static_lib(LIB_GGML_CPU        "${LLAMACPP_LIB}" "ggml-cpu")

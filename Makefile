@@ -231,7 +231,7 @@ $(BUILD_DIR)/libchimera.a:
 # would and exercises the link contract end-to-end (ggml backend
 # registration, llama + chimera symbol resolution). Set
 # CHIMERA_SMOKE_MODEL=<path/to/.gguf> to additionally run a full
-# tokenize + llama_decode inference probe. See
+# tokenize + llama_process inference probe. See
 # doc/dev/combine_archives.md section 7 for what this validates.
 test-external-smoke: tests/external/build/chimera_smoke tests/external/build/chimera_hpp_smoke
 	@ctest --test-dir tests/external/build --output-on-failure

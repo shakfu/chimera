@@ -1316,6 +1316,10 @@ int command_serve(const ServeOptions & opts, ServeStopper * stopper) {
     };
     ctx_http.get ("/tools",      ex_wrapper(res_403));
     ctx_http.post("/tools",      ex_wrapper(res_403));
+    ctx_http.get ("/tools/tasks/events", ex_wrapper(res_403));
+    ctx_http.get ("/tools/tasks/output", ex_wrapper(res_403));
+    ctx_http.post("/tools/tasks",        ex_wrapper(res_403));
+    ctx_http.del ("/tools/tasks",        ex_wrapper(res_403));
     ctx_http.get ("/cors-proxy", ex_wrapper(res_403));
     ctx_http.post("/cors-proxy", ex_wrapper(res_403));
 

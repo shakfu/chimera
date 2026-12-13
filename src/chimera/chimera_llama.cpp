@@ -510,8 +510,7 @@ std::string sample_loop(
             on_token(std::string_view(piece));
         }
 
-        llama_token token_copy = token;
-        if (llama_decode(ctx, llama_batch_get_one(&token_copy, 1)) != 0) {
+        if (decode_seq0(ctx, &token, 1) != 0) {
             fail(ExitCode::Generate, "failed to decode generated token");
         }
     }
@@ -679,16 +678,36 @@ LoraAdapters load_loras(llama_model * model, llama_context * ctx,
     return out;
 }
 
+int32_t decode_seq0(llama_context * ctx, const llama_token * tokens, int32_t n, bool output_all) {
+    llama_batch_ext_ptr batch(llama_batch_ext_init(ctx));
+    // Same position llama_batch_get_one() used to infer.
+    llama_memory_t mem = llama_get_memory(ctx);
+    const llama_pos p0 = mem ? llama_memory_seq_pos_max(mem, 0) + 1 : 0;
+    for (int32_t i = 0; i < n; ++i) {
+        const int32_t idx = llama_batch_ext_add_token(batch.get(), 0, tokens[i]);
+        if (idx < 0) {
+            return -1;
+        }
+        const llama_pos pos = p0 + i;
+        llama_batch_ext_set_pos(batch.get(), idx, &pos);
+        if (output_all || i == n - 1) {
+            llama_batch_ext_set_output_logits(batch.get(), idx, true);
+        }
+    }
+    return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+}
+
 void decode_tokens(llama_context * ctx, const std::vector<llama_token> & tokens, int32_t n_batch) {
     if (tokens.empty()) {
         return;
     }
     const int32_t total = static_cast<int32_t>(tokens.size());
-    const int32_t chunk = std::max<int32_t>(1, n_batch);
+    // A batch holds at most llama_n_batch(ctx) tokens.
+    const int32_t chunk = std::max<int32_t>(
+        1, std::min<int32_t>(n_batch, static_cast<int32_t>(llama_n_batch(ctx))));
     for (int32_t off = 0; off < total; off += chunk) {
         const int32_t n = std::min<int32_t>(chunk, total - off);
-        if (llama_decode(ctx,
-                         llama_batch_get_one(const_cast<llama_token *>(tokens.data() + off), n)) != 0) {
+        if (decode_seq0(ctx, tokens.data() + off, n) != 0) {
             fail(ExitCode::Generate, "failed to decode prompt");
         }
     }
@@ -894,7 +913,7 @@ std::string run_generation_mtmd(
     if (!mtmd_support_vision(mctx.get())) {
         fail(ExitCode::Load, "mmproj does not support vision input");
     }
-    if (!opts.videos.empty() && !mtmd_helper_support_video(mctx.get())) {
+    if (!opts.videos.empty() && !mtmd_helper_get_capabilities(model, mctx.get()).video) {
         fail(ExitCode::BadInput,
              "--video requires a build with video support (MTMD_VIDEO) and a "
              "vision-capable mmproj");

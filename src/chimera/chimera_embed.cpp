@@ -4,6 +4,7 @@
 #include "chimera_embed.h"
 #include "chimera.h"   // ChimeraError, ExitCode
 #include "chimera_embed_cache.h"
+#include "chimera_llama.h"  // decode_seq0
 #include "chimera_llama_load_mode.h"
 
 #include "common.h"   // common_cpu_get_num_math
@@ -280,9 +281,10 @@ std::vector<float> Embedder::embed(const std::string & text) {
     // the previous call so the new tokens get a fresh sequence id.
     llama_memory_seq_rm(llama_get_memory(impl_->ctx.get()), 0, 0, -1);
 
-    if (llama_decode(impl_->ctx.get(),
-                     llama_batch_get_one(tokens.data(),
-                                         static_cast<int32_t>(tokens.size()))) != 0) {
+    // Embedding contexts output every token; marking them avoids upstream's
+    // override warning.
+    if (decode_seq0(impl_->ctx.get(), tokens.data(),
+                    static_cast<int32_t>(tokens.size()), /*output_all=*/true) != 0) {
         fail(ExitCode::Generate, "failed to decode input for embedding");
     }
 

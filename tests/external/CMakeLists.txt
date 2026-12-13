@@ -108,7 +108,17 @@ endforeach()
 # System libs chimera_lib's PUBLIC link list would normally carry.
 # We bypass that target so list them explicitly. Matches the
 # SYSTEM_LIBS composition in the top-level CMakeLists.txt.
-find_package(OpenSSL REQUIRED)
+#
+# OpenSSL: follows the archives' CHIMERA_OPENSSL, as in bindings/CMakeLists.txt.
+# -DCHIMERA_OPENSSL=ON applies only when the archives' CMakeCache.txt is absent.
+set(_link_openssl "${CHIMERA_OPENSSL}")
+if(EXISTS "${CHIMERA_BUILD_ROOT}/CMakeCache.txt")
+    load_cache("${CHIMERA_BUILD_ROOT}" READ_WITH_PREFIX _archive_ CHIMERA_OPENSSL)
+    set(_link_openssl "${_archive_CHIMERA_OPENSSL}")
+endif()
+if(_link_openssl)
+    find_package(OpenSSL REQUIRED)
+endif()
 find_package(OpenMP QUIET)
 
 foreach(_t chimera_smoke chimera_hpp_smoke)
@@ -117,7 +127,6 @@ foreach(_t chimera_smoke chimera_hpp_smoke)
             "${_libchimera}"
             "${_libchimera_thirdparty}"
             "-Wl,-force_load,${_libchimera_ggml}"
-            OpenSSL::SSL OpenSSL::Crypto
             "-framework Security"
             "-framework CoreFoundation"
             "-framework Accelerate"
@@ -131,7 +140,6 @@ foreach(_t chimera_smoke chimera_hpp_smoke)
             "${_libchimera}"
             "${_libchimera_thirdparty}"
             "-Wl,--whole-archive" "${_libchimera_ggml}" "-Wl,--no-whole-archive"
-            OpenSSL::SSL OpenSSL::Crypto
             pthread dl m
         )
         if(OpenMP_CXX_FOUND)
@@ -145,6 +153,9 @@ foreach(_t chimera_smoke chimera_hpp_smoke)
             "${_libchimera_ggml}"
         )
         target_link_options(${_t} PRIVATE "/WHOLEARCHIVE:${_ggml_name}")
+    endif()
+    if(_link_openssl)
+        target_link_libraries(${_t} PRIVATE OpenSSL::SSL OpenSSL::Crypto)
     endif()
 endforeach()
 

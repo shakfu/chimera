@@ -12,9 +12,9 @@ It is the maintainer's view. End-user-facing notes (the `--no-webui` flag, what 
 
 Upstream's webui route binding lives in `tools/server/server-http.cpp`, gated by the compile-time `LLAMA_BUILD_WEBUI` macro and the runtime `params.webui` boolean. Crucially, **upstream does NOT compile `server-http.cpp` into `libserver-context.a`** — it compiles it directly into the `llama-server` executable. So flipping `LLAMA_BUILD_WEBUI=ON` in the llama.cpp build does nothing for chimera; we link the static library, not the executable.
 
-Chimera already worked around this for the non-webui parts of server-http: `manage.py` copies `server-http.cpp` into `thirdparty/llama.cpp/src-aux/`, and `src/chimera/CMakeLists.txt` compiles it as part of the `chimera` target (see `src/chimera/CMakeLists.txt` line ~52). To get the webui we extend the same trick. The mechanism has changed several times upstream; see § 2.1. Current (after llama.cpp v0.4.0) flow:
+Chimera already worked around this for the non-webui parts of server-http: `manage.py` copies `server-http.cpp` into `thirdparty/llama.cpp/src-aux/`, and `src/chimera/CMakeLists.txt` compiles it as part of the `chimera` target (see `src/chimera/CMakeLists.txt` line ~52). To get the webui we extend the same trick. The mechanism has changed several times upstream; see § 2.1. Current flow (b12977):
 
-1. Stage upstream's `scripts/ui-assets.cmake`, `tools/ui/ui.{h,cpp}.in` and the **entire prebuilt `dist/` tree** under `src-aux/ui/`, in upstream's relative layout (`scripts/`, `tools/ui/`, `tools/ui/dist/`). The script then runs unmodified.
+1. Stage upstream's `scripts/ui-assets.cmake`, `ui/apps/chat/ui.{h,cpp}.in` and the **entire prebuilt `dist/` tree** under `src-aux/ui/`, in upstream's relative layout (`scripts/`, `ui/apps/chat/`, `ui/apps/chat/dist/`). The script then runs unmodified.
 
 2. The chimera CMake **always** generates `ui.cpp` + `ui.h` into `<build>/src/chimera/ui/`. With `-DCHIMERA_WEBUI_EMBED=ON` it runs `ui-assets.cmake` at build time with npm and the Hugging Face download disabled; the script embeds the staged `dist/` gzip-compressed and emits `LLAMA_UI_HAS_ASSETS`. With it OFF (default), CMake fills the templates at configure time with zero assets.
 
@@ -44,7 +44,7 @@ make rebuild
 The CMake option mirrors the existing `CHIMERA_LINENOISE` ON/OFF/AUTO pattern, so you can also drive it directly:
 
 ```text
-# AUTO — links only if thirdparty/llama.cpp/src-aux/ui/tools/ui/dist/index.html exists
+# AUTO — links only if thirdparty/llama.cpp/src-aux/ui/ui/apps/chat/dist/index.html exists
 cmake -S . -B build -DCHIMERA_WEBUI_EMBED=AUTO
 make rebuild
 
@@ -65,17 +65,19 @@ The webui plumbing has been rebuilt twice upstream:
 
 - **b9318..v0.4.0:** `scripts/xxd.cmake` and the static `tools/ui/ui.h` were **both deleted**. A host generator `tools/ui/embed.cpp` produced `ui.cpp` + `ui.h`, and `server-http.cpp` gates on the generated `LLAMA_UI_HAS_ASSETS` define + runtime `params.ui` instead of any build macro. See § 10.
 
-- **after v0.4.0 (current):** `embed.cpp` was deleted. `scripts/ui-assets.cmake` fills `tools/ui/ui.{h,cpp}.in` instead, gzips assets by default, and adds `llama_ui_use_gzip()`. See § 11.
+- **v0.4.1..b12359:** `embed.cpp` was deleted. `scripts/ui-assets.cmake` fills `tools/ui/ui.{h,cpp}.in` instead, gzips assets by default, and adds `llama_ui_use_gzip()`. See § 11.
 
-Assets are still not prebuilt in the source tree on the current pin, so enabling embed requires building them first (`npm install && npm run build` in `tools/ui/`), after which `make deps` stages them.
+- **b12977 (current):** the web UI moved from `tools/ui/` to `ui/apps/chat/`, with shared sources under `ui/lib/`. `ui-assets.cmake` now resolves the templates under `<LLAMA_SOURCE_DIR>/ui/apps/chat/`.
+
+Assets are still not prebuilt in the source tree on the current pin, so enabling embed requires building them first (`npm install && npm run build` in `ui/apps/chat/`), after which `make deps` stages them.
 
 What didn't survive the rename: the staged-asset path. Upstream no longer ships built assets in the source tree, and at **b9631** the asset *shape* changed again — the flat `bundle.js` / `bundle.css` are gone, replaced by a SvelteKit/PWA `dist/` tree (hashed JS/CSS under `_app/immutable/`, plus PWA splash images, `sw.js`, manifest, etc.). `embed.cpp`'s CLI changed in lockstep, from a fixed list of `<name> <path>` pairs to a single `<asset_dir>` it recurses (asset names become relative paths). chimera now stages the whole `dist/` tree and passes the directory. To embed the UI you must run the Vite build yourself **before** invoking the chimera builder:
 
 ```text
 make deps        # clone llama.cpp@<pin> first; this also stages headers etc.
-cd build/llama.cpp/tools/ui
+cd build/llama.cpp/ui/apps/chat
 npm install
-npm run build    # writes assets to ../../build/tools/ui/dist/
+npm run build    # writes assets to ./dist/
 cd -
 
 # Re-run manage.py so the staged assets get picked up:
@@ -84,15 +86,13 @@ cmake -S . -B build -DCHIMERA_WEBUI_EMBED=ON
 make rebuild
 ```
 
-`scripts/manage.py` probes three candidate directories in order:
+`scripts/manage.py` probes two candidate directories in order:
 
-1. `tools/server/public/` (pre-b9200 layout) — used as-is.
+1. `build/ui/apps/chat/dist/` (upstream's own `LLAMA_BUILD_UI` build).
 
-2. `build/tools/ui/dist/` (post-b9200, what `npm run build` produces).
+2. `ui/apps/chat/dist/` (what `npm run build` in the source tree produces).
 
-3. `tools/ui/dist/` (post-b9200, in case a future Vite config writes to the source tree instead).
-
-The first directory containing `index.html` (the SPA entrypoint, and the sentinel the top-level CMake probe also checks) wins; its full tree is copied verbatim into `src-aux/ui/tools/ui/dist/`. If none has it, `manage.py` logs the absence and `CHIMERA_WEBUI_EMBED=ON` will either FATAL_ERROR (explicit ON) or quietly become OFF (AUTO mode) at CMake-time.
+The first directory containing `index.html` (the SPA entrypoint, and the sentinel the top-level CMake probe also checks) wins; its full tree is copied verbatim into `src-aux/ui/ui/apps/chat/dist/`. If none has it, `manage.py` logs the absence and `CHIMERA_WEBUI_EMBED=ON` will either FATAL_ERROR (explicit ON) or quietly become OFF (AUTO mode) at CMake-time.
 
 This is opt-in extra work and deliberately so: requiring Node toolchain as a hard chimera dependency would be a regression. If upstream ever restores a prebuilt-assets path (e.g. an HF Bucket download — there are references to `LLAMA_UI_HF_BUCKET` in their CMake that suggest this is intended), chimera can add a fourth candidate dir and the manual `npm run build` step becomes unnecessary.
 
@@ -108,7 +108,7 @@ The asset bytes (the full `dist/` tree — hashed JS/CSS under `_app/immutable/`
 
 Stripped is what gets shipped; the +6 MB figure is the one to quote in user-facing material. See § 6.4 for the only viable size-reduction path (serve the assets gzip-compressed and skip storing the uncompressed copy in the binary).
 
-**Node toolchain required to produce assets (b9318+).** Upstream no longer ships prebuilt bundles in the source tree, so producing them requires Node + the upstream Vite project (`npm install && npm run build` in `build/llama.cpp/tools/ui/`). Once built, `make deps` stages them and `ui-assets.cmake` bakes them in — no `xxd(1)` dependency.
+**Node toolchain required to produce assets (b9318+).** Upstream no longer ships prebuilt bundles in the source tree, so producing them requires Node + the upstream Vite project (`npm install && npm run build` in `build/llama.cpp/ui/apps/chat/`). Once built, `make deps` stages them and `ui-assets.cmake` bakes them in — no `xxd(1)` dependency.
 
 ---
 
@@ -116,10 +116,10 @@ Stripped is what gets shipped; the +6 MB figure is the one to quote in user-faci
 
 | Path | Purpose |
 |------|---------|
-| `build/llama.cpp/tools/ui/dist/{index,bundle.{js,css},loading}.html` | Operator-built prebuilt assets (`npm run build` in `tools/ui/`). |
-| `build/llama.cpp/scripts/ui-assets.cmake`, `tools/ui/ui.{h,cpp}.in` | Upstream generator script and templates for `ui.cpp`/`ui.h`. |
+| `build/llama.cpp/ui/apps/chat/dist/` | Operator-built prebuilt assets (`npm run build` in `ui/apps/chat/`). |
+| `build/llama.cpp/scripts/ui-assets.cmake`, `ui/apps/chat/ui.{h,cpp}.in` | Upstream generator script and templates for `ui.cpp`/`ui.h`. |
 | `scripts/manage.py` :: `LlamaCppBuilder._copy_headers` | Stages the script, templates and assets under `src-aux/ui/`. |
-| `thirdparty/llama.cpp/src-aux/ui/tools/ui/dist/` | Where the staged assets land (gitignored). |
+| `thirdparty/llama.cpp/src-aux/ui/ui/apps/chat/dist/` | Where the staged assets land (gitignored). |
 | `CMakeLists.txt` (top-level) | Defines `CHIMERA_WEBUI_EMBED` option; resolves AUTO; exports `CHIMERA_LINK_WEBUI`. |
 | `src/chimera/CMakeLists.txt` | Always generates `ui.cpp`/`ui.h`: runs `ui-assets.cmake` when `CHIMERA_LINK_WEBUI` is ON, else fills the templates with zero assets; defines `LLAMA_BUILD_WEBUI` (banner gate) when ON. |
 | `src/chimera/chimera_serve.cpp` | Sets `params.ui = params.webui = opts.webui`. The actual route binding is in our locally-compiled `server-http.cpp`. |
@@ -155,7 +155,7 @@ curl -o /dev/null -w "%{http_code} %{content_type} size=%{size_download}\n" \
 
 # Assets are now served at their relative path under the dist tree, with
 # content-hashed names. Pick one from the staged tree and request it:
-ASSET=$(find thirdparty/llama.cpp/src-aux/ui/tools/ui/dist/_app/immutable -name 'bundle.*.js' \
+ASSET=$(find thirdparty/llama.cpp/src-aux/ui/ui/apps/chat/dist/_app/immutable -name 'bundle.*.js' \
     | head -1 | sed 's#.*/dist##')
 curl -o /dev/null -w "%{http_code} %{content_type} size=%{size_download}\n" \
     "http://127.0.0.1:$PORT$ASSET"
@@ -423,9 +423,9 @@ Until that lands, the manual verification recipe in § 4 is what we have. At b11
 
 - `tools/server/server-http.cpp` in the vendored llama.cpp tree — the authoritative source for the route binding, the COEP/COOP headers, and the api-key middleware ordering.
 
-- `tools/ui/CMakeLists.txt` + `scripts/ui-assets.cmake` in the vendored llama.cpp tree — show how upstream builds the `llama-ui` static lib and generates `ui.cpp`/`ui.h`. chimera runs the same script (embed ON) or fills the same templates (embed OFF).
+- `ui/apps/chat/CMakeLists.txt` + `scripts/ui-assets.cmake` in the vendored llama.cpp tree — show how upstream builds the `llama-ui` static lib and generates `ui.cpp`/`ui.h`. chimera runs the same script (embed ON) or fills the same templates (embed OFF).
 
-- `tools/ui/` in the vendored llama.cpp tree — the Vite/Svelte source the bundles are built from.
+- `ui/apps/chat/` and `ui/lib/` in the vendored llama.cpp tree — the Vite/Svelte source the bundles are built from.
 
 - [`docs/serve.md`](../serve.md) — user-facing notes (the `--no-webui` flag and the build-time opt-in mention).
 

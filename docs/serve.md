@@ -325,7 +325,7 @@ Always bound:
 | GET  | `/v1/chimera/info` | — | JSON form of `chimera info`. Versions, built / loaded backends, devices, GPU/mmap/mlock/RPC capability flags, whisper/sd link state + CPU features, SQLite versions, build flags. Always bound. |
 | GET  | `/v1/chimera/db` | — | JSON form of `chimera db status`. Path, file size, schema version + target, table list, per-table row counts. Always bound. |
 | POST | `/v1/chimera/shutdown` | — | Graceful exit. Returns 202 then triggers the same teardown SIGINT does, on a detached thread 150 ms later. No body required. |
-| GET, POST | `/tools`, `/cors-proxy` | — | Always 403 `feature_disabled`, as in `llama-server` without `--tools` / `--webui-mcp-proxy`. |
+| GET, POST, DELETE | `/tools`, `/tools/tasks`, `/tools/tasks/events`, `/tools/tasks/output`, `/cors-proxy` | — | Always 403 `feature_disabled`, as in `llama-server` without `--tools` / `--webui-mcp-proxy`. |
 
 Bound when `--reranking <model>` is set:
 

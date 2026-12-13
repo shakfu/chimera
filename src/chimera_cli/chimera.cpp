@@ -276,8 +276,7 @@ std::string chat_sample_loop(
         }
         prev = std::move(cur);
 
-        llama_token token_copy = token;
-        if (llama_decode(ctx, llama_batch_get_one(&token_copy, 1)) != 0) {
+        if (decode_seq0(ctx, &token, 1) != 0) {
             fail(ExitCode::Generate, "failed to decode generated token");
         }
     }
@@ -713,7 +712,7 @@ int command_chat(const LlamaCommonOptions & opts,
 
     const bool can_image = mctx && mtmd_support_vision(mctx.get());
     const bool can_audio = mctx && mtmd_support_audio(mctx.get());
-    const bool can_video = mctx && mtmd_helper_support_video(mctx.get());
+    const bool can_video = mctx && mtmd_helper_get_capabilities(model.get(), mctx.get()).video;
 
     // ---- banner / startup help -----------------------------------------
     // Clear the screen on TTY entry so the chat session starts on a clean

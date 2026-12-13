@@ -11,7 +11,7 @@
 # Inputs (must be defined by the including CMakeLists.txt):
 #   SD_USE_VENDORED_GGML  - build mode toggle (must be OFF)
 #   LLAMACPP_INCLUDE, WHISPERCPP_INCLUDE, SDCPP_INCLUDE
-#   LIB_LLAMA, LIB_LLAMA_COMMON, LIB_MTMD
+#   LIB_LLAMA, LIB_LLAMA_COMMON, LIB_LLAMA_COMMON_BASE, LIB_MTMD
 #   LIB_WHISPER, LIB_WHISPER_COMMON
 #   LIB_SD
 #   LIB_GGML, LIB_GGML_BASE, LIB_GGML_CPU
@@ -36,7 +36,7 @@ endif()
 
 # Library sources: every TU except chimera.cpp (which is the CLI shell and
 # belongs to the executable target). The amalgamations (sqlite3.c,
-# sqlite-vec.c, server-http.cpp) and the build-info shim ship inside the
+# sqlite-vec.c, server-http.cpp) ship inside the
 # library since downstream consumers of libchimera.a still need them.
 add_library(chimera_lib STATIC
     "${CMAKE_CURRENT_LIST_DIR}/chimera_chat_store.cpp"
@@ -57,7 +57,6 @@ add_library(chimera_lib STATIC
     "${CMAKE_CURRENT_LIST_DIR}/chimera_serve_chat_persist.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/chimera_serve_chats_read.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/chimera_serve_meta.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/llama_build_info_shim.cpp"
     # server-http.cpp is the HTTP-frontend half of llama-server. Upstream
     # compiles it directly into the llama-server executable rather than into
     # libserver-context.a; we do the same, pulling the source out of the
@@ -179,14 +178,14 @@ endif()
 # in the default embed-OFF build. server-http.cpp gates its asset routes on
 # the generated LLAMA_UI_HAS_ASSETS define plus the runtime params.ui flag.
 #
-# Both files come from upstream's templates (tools/ui/ui.{h,cpp}.in), staged
+# Both files come from upstream's templates (ui/apps/chat/ui.{h,cpp}.in), staged
 # by manage.py under src-aux/ui/ in upstream's relative layout.
 #   - OFF: fill the templates here with zero assets. Running upstream's
 #     script instead would print a "no assets available" warning every build.
 #   - ON:  run upstream's scripts/ui-assets.cmake at build time, with npm and
 #     the Hugging Face download disabled, so it embeds the staged dist/ only.
 set(_ui_root "${LLAMACPP_SRC_AUX}/ui")
-set(_ui_tmpl "${_ui_root}/tools/ui")
+set(_ui_tmpl "${_ui_root}/ui/apps/chat")
 set(_ui_out  "${CMAKE_CURRENT_BINARY_DIR}/ui")
 
 if(CHIMERA_LINK_WEBUI)
@@ -316,6 +315,7 @@ if(UNIX AND NOT APPLE)
         -Wl,--start-group
         ${LIB_LLAMA}
         ${LIB_LLAMA_COMMON}
+        ${LIB_LLAMA_COMMON_BASE}
         ${LIB_MTMD}
         ${LIB_SERVER_CONTEXT}
         ${LIB_CPP_HTTPLIB}
@@ -339,6 +339,7 @@ elseif(APPLE)
     target_link_libraries(chimera_lib PUBLIC
         ${LIB_LLAMA}
         ${LIB_LLAMA_COMMON}
+        ${LIB_LLAMA_COMMON_BASE}
         ${LIB_MTMD}
         ${LIB_SERVER_CONTEXT}
         ${LIB_CPP_HTTPLIB}
@@ -409,6 +410,7 @@ else()
     target_link_libraries(chimera_lib PUBLIC
         ${LIB_LLAMA}
         ${LIB_LLAMA_COMMON}
+        ${LIB_LLAMA_COMMON_BASE}
         ${LIB_GGML}
         ${LIB_GGML_BASE}
         ${LIB_GGML_CPU}

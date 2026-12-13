@@ -4,7 +4,7 @@ This document captures the design and current state of the work that turned chim
 
 - `libchimera.a` - chimera's own code, produced by `make build`.
 
-- `libchimera_thirdparty.a` - the third-party C++ stack (llama, llama-common, mtmd, server-context, cpp-httplib, whisper, sd, vendored libwebp / libwebm, linenoise) merged into one archive, produced by `scripts/combine_archives.py`. Normal-linked.
+- `libchimera_thirdparty.a` - the third-party C++ stack (llama, llama-common, llama-common-base, mtmd, server-context, cpp-httplib, whisper, sd, vendored libwebp / libwebm, linenoise) merged into one archive, produced by `scripts/combine_archives.py`. Normal-linked.
 
 - `libchimera_ggml.a` - just the ggml core + per-backend ggml archives, also produced by `scripts/combine_archives.py`. **Must be whole-archived** by the consumer or GPU backends silently fail to register at runtime.
 
@@ -97,7 +97,7 @@ The script hardcodes the same transitive archive list that `src/chimera/CMakeLis
 
 | Group | Contents |
 |-------|----------|
-| `libchimera_thirdparty.a` | libllama, libllama-common, libmtmd, libserver-context, libcpp-httplib, libwhisper + libwhisper-common (if SD/whisper on), libstable-diffusion + libwebp/libsharpyuv/libwebpmux/libwebm (if SD on), liblinenoise (if on) |
+| `libchimera_thirdparty.a` | libllama, libllama-common, libllama-common-base, libmtmd, libserver-context, libcpp-httplib, libwhisper + libwhisper-common (if SD/whisper on), libstable-diffusion + libwebp/libsharpyuv/libwebpmux/libwebm (if SD on), liblinenoise (if on) |
 | `libchimera_ggml.a` | libggml, libggml-base, libggml-cpu, plus libggml-blas / libggml-metal / libggml-cuda / libggml-vulkan / libggml-hip / libggml-sycl / libggml-opencl as enabled |
 
 One **critical** filter: three sibling ggml builds exist under `build/` (one each from llama.cpp, whisper.cpp, sd.cpp). chimera only links the llama.cpp build (top-level `CMakeLists.txt:306-307`). Bundling more than one ggml guarantees duplicate symbols. The script hardcodes the llama.cpp ggml path and ships a runtime assertion (`Inventory.assert_single_ggml`) that fails loudly if a future edit accidentally inserts a whisper or sd ggml path.
@@ -178,7 +178,7 @@ Step 2:
 
 - `tests/external/` is an external CMake project that links the three archives as a non-CMake consumer would, calls `ggml_backend_dev_count()`, `llama_print_system_info()`, and a chimera helper, and prints PASS. On macOS this reports `ggml_backend_dev_count = 3` (CPU + Metal + Accelerate), confirming the ggml whole-archive contract is working end-to-end. [PASSING on macOS, NOT YET EXERCISED on Linux/Windows]
 
-- Inference probe: setting `CHIMERA_SMOKE_MODEL=<path/to/.gguf>` before running the smoke test triggers a full model load + tokenize + `llama_decode` round-trip with finite-output and non-zero-magnitude assertions. Verified with granite-4.0-h-tiny
+- Inference probe: setting `CHIMERA_SMOKE_MODEL=<path/to/.gguf>` before running the smoke test triggers a full model load + tokenize + `llama_process` round-trip with finite-output and non-zero-magnitude assertions. Verified with granite-4.0-h-tiny
   on macOS: 100,352 logits produced, all finite, max|x|=11.55.
   Proves the linked library actually computes, not just that symbols resolve. [PASSING on macOS]
 

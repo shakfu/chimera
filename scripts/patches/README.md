@@ -42,7 +42,7 @@ pins an `@available` ladder (3.2 on macOS 15+, 3.1 on 14+, 3.0 on 13+) inside
 
 It stops below 4.0. llama.cpp v0.4.0+ otherwise requests MSL 4.0 on
 tensor-capable GPUs (M5/M6/A19/A20), and the MSL 4.0 tensor kernels blank
-stable-diffusion output. It matches llama.cpp v0.4.1 and whisper.cpp v1.9.4.
+stable-diffusion output. It matches llama.cpp b12977.
 
 ### `llama.cpp-stream-cancel-on-shutdown.patch`
 

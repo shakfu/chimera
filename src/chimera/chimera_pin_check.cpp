@@ -258,9 +258,9 @@ void chimera_pin_check_signatures() {
     //     llama_model_load_from_file is the backbone of
     //     load_llama_model. Both are called by the OOP ctor.
     //
-    //   * llama_decode + llama_batch_get_one + llama_vocab_is_eog are
-    //     the core loop body of sample_loop, now publicly exposed in
-    //     chimera_llama.h.
+    //   * llama_process + the llama_batch_ext calls + llama_vocab_is_eog
+    //     are the core of decode_seq0 and sample_loop, publicly exposed
+    //     in chimera_llama.h.
     [[maybe_unused]] llama_memory_t (*p_llama_get_memory)(
         const struct llama_context *) = &llama_get_memory;
     [[maybe_unused]] void (*p_llama_memory_clear)(
@@ -273,10 +273,21 @@ void chimera_pin_check_signatures() {
         struct llama_model *) = &llama_model_free;
     [[maybe_unused]] void (*p_llama_free)(
         struct llama_context *) = &llama_free;
-    [[maybe_unused]] int32_t (*p_llama_decode)(
-        struct llama_context *, struct llama_batch) = &llama_decode;
-    [[maybe_unused]] struct llama_batch (*p_llama_batch_get_one)(
-        llama_token *, int32_t) = &llama_batch_get_one;
+    [[maybe_unused]] int32_t (*p_llama_process)(
+        struct llama_context *, enum llama_process_type,
+        struct llama_batch_ext *) = &llama_process;
+    [[maybe_unused]] struct llama_batch_ext * (*p_llama_batch_ext_init)(
+        struct llama_context *) = &llama_batch_ext_init;
+    [[maybe_unused]] void (*p_llama_batch_ext_free)(
+        struct llama_batch_ext *) = &llama_batch_ext_free;
+    [[maybe_unused]] int32_t (*p_llama_batch_ext_add_token)(
+        struct llama_batch_ext *, llama_seq_id, llama_token) = &llama_batch_ext_add_token;
+    [[maybe_unused]] bool (*p_llama_batch_ext_set_pos)(
+        struct llama_batch_ext *, int32_t, const llama_pos *) = &llama_batch_ext_set_pos;
+    [[maybe_unused]] bool (*p_llama_batch_ext_set_output_logits)(
+        struct llama_batch_ext *, int32_t, bool) = &llama_batch_ext_set_output_logits;
+    [[maybe_unused]] llama_pos (*p_llama_memory_seq_pos_max)(
+        llama_memory_t, llama_seq_id) = &llama_memory_seq_pos_max;
     [[maybe_unused]] bool (*p_llama_vocab_is_eog)(
         const struct llama_vocab *, llama_token) = &llama_vocab_is_eog;
 

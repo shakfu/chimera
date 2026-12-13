@@ -36,7 +36,6 @@ src/chimera/                    libchimera.a (chimera_lib target).
   chimera_db.{h,cpp}            SQLite connection, XDG paths, migrations
   chimera_chat_store.{h,cpp}    CRUD over chats + messages + messages_fts
   chimera_vector_store.{h,cpp}  CRUD over collections + documents + vec0
-  llama_build_info_shim.cpp     stubs the symbols libllama-common.a expects
   stb_impl.cpp                  stb_image_write implementation
   CMakeLists.txt                chimera_lib target (consumes parent vars)
 src/chimera_cli/                chimera executable (links libchimera.a).
@@ -146,7 +145,7 @@ Implemented as `scripts/test_golden.py` + `tests/golden/`, driven by `make test-
 
 Override either via `--llama-version` / `--sd-version`. Skip one repo with `--skip-llama` or `--skip-sd`. whisper.h isn't covered (whisper has been the most stable of the three deps; add a third comparison to `bump_check` in `manage.py` if a whisper bump ever bites).
 
-**Build-system drift probe.** After the header diff, the script HEAD-probes a handful of named non-header paths (`tools/server/server-http.cpp`, `scripts/ui-assets.cmake`, `tools/ui/ui.{h,cpp}.in`, and the older webui layouts) and reports which layout the target ref uses. Catches drift in non-header files that header diffs miss — exactly the failure mode that bit the b9119 → b9264 bump (the webui asset directory disappeared without any header change) and again at b9318 (`scripts/xxd.cmake` + `tools/ui/ui.h` removed in favour of the `tools/ui/embed.cpp` generator), and again after v0.4.0 (`embed.cpp` removed in favour of `scripts/ui-assets.cmake`). A missing required path fails bump-check with a clear `BUILD-SYSTEM ERROR` instead of surfacing as an opaque `make build` failure later.
+**Build-system drift probe.** After the header diff, the script HEAD-probes a handful of named non-header paths (`tools/server/server-http.cpp`, `scripts/ui-assets.cmake`, `ui/apps/chat/ui.{h,cpp}.in`, and the older webui layouts) and reports which layout the target ref uses. Catches drift in non-header files that header diffs miss — exactly the failure mode that bit the b9119 → b9264 bump (the webui asset directory disappeared without any header change) and again at b9318 (`scripts/xxd.cmake` + `tools/ui/ui.h` removed in favour of the `tools/ui/embed.cpp` generator), and again after v0.4.0 (`embed.cpp` removed in favour of `scripts/ui-assets.cmake`). A missing required path fails bump-check with a clear `BUILD-SYSTEM ERROR` instead of surfacing as an opaque `make build` failure later.
 
 ### 3. ~~Compile-time pin assertions~~ — DONE
 
