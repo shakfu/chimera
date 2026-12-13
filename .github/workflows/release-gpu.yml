@@ -340,7 +340,7 @@ jobs:
     name: build (cuda, windows x86_64)
     needs: preflight
     runs-on: windows-2022
-    timeout-minutes: 240
+    timeout-minutes: 120
     env:
       GGML_NATIVE: "0"
       CMAKE_CUDA_ARCHITECTURES: "75-real;80-virtual"  # forwarded to deps by manage.py

@@ -397,9 +397,9 @@ jobs:
     name: build (cuda, windows x86_64)
     if: ${{ (github.event.inputs.legs || 'all') == 'all' || github.event.inputs.legs == 'cuda-windows' }}
     runs-on: windows-2022   # VS 2022; see the note above
-    # Cold build was ~145 min with ggml-cuda compiled 3x; once-only is expected
-    # to cut that to ~60 min (unmeasured). Lower this after a measured run.
-    timeout-minutes: 240
+    # Cold job measured at 70 min (ggml-cuda ~53 of it); 120 leaves headroom
+    # for runner variance while still bounding a true hang.
+    timeout-minutes: 120
     env:
       GGML_NATIVE: "0"
       CMAKE_CUDA_ARCHITECTURES: "75-real;80-virtual"  # forwarded to deps by manage.py
