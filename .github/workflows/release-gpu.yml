@@ -26,7 +26,7 @@ name: release-gpu
 #     ci-gpu.yml to bound the (very slow) nvcc/hipcc compile. Ampere+ GPUs
 #     JIT-compile the PTX on first load. Each extra arch multiplies compile
 #     time.
-#   - Strict publish. The publish job needs EVERY leg (incl. the ~75-min cold
+#   - Strict publish. The publish job needs EVERY leg (incl. the slow cold
 #     Windows-CUDA leg) and fail_on_unmatched_files is true, mirroring
 #     release.yml's "no partial releases" stance: one failed leg ships no GPU
 #     assets at all. To allow a partial GPU release instead, drop the flaky
@@ -60,7 +60,7 @@ jobs:
   # Verify the tag exists on origin before any (expensive) GPU build runs.
   # Same guard release.yml inlines per-leg, hoisted into one job here so the
   # six build legs can simply `needs: preflight`. Without it, a mistyped
-  # workflow_dispatch tag would burn a 75-min Windows-CUDA build before the
+  # workflow_dispatch tag would burn an hour-plus Windows-CUDA build before the
   # checkout failed with an opaque git error.
   preflight:
     name: verify tag
@@ -334,13 +334,13 @@ jobs:
 
   # --- CUDA (Windows) -------------------------------------------------
   # See ci-gpu.yml build-cuda-windows for the Jimver/cuda-toolkit notes and the
-  # ~75-min cold-build cost. This is the slowest leg and the one most likely to
+  # cold-build cost. This is the slowest leg and the one most likely to
   # gate a strict publish (see the header caveat).
   build-cuda-windows:
     name: build (cuda, windows x86_64)
     needs: preflight
     runs-on: windows-2022
-    timeout-minutes: 150
+    timeout-minutes: 240
     env:
       GGML_NATIVE: "0"
       CMAKE_CUDA_ARCHITECTURES: "75-real;80-virtual"  # forwarded to deps by manage.py

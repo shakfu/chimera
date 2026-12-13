@@ -2,6 +2,12 @@
 
 All notable changes to chimera will be documented in this file. Format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **The deps build compiles ggml's backends once instead of three times.** The whisper.cpp and sd.cpp builds share llama.cpp's ggml tree, but each one built every ggml library, and chimera links only llama.cpp's build of those. On the cold Windows CUDA leg that added ~90 min of nvcc and pushed the job past its 150-min timeout. Both builds now build only their own static library, with `CMAKE_OPTIMIZE_DEPENDENCIES`. ggml-metal, ggml-vulkan and ggml-hip still build, because CMake keeps dependencies that generate sources or use HIP. With sd examples off (CI's `--no-sd-examples`), `thirdparty/` no longer gets the whisper.cpp tools, sd binaries or the unused ggml archives. A configure-time check replaces the whisper header comparison: it fails unless whisper's `ggml` target comes from llama.cpp's tree. The Windows CUDA timeout is 240 min until a cold run is measured.
+
 ## [1.1.1]
 
 ### Changed

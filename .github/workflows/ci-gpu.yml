@@ -384,22 +384,22 @@ jobs:
   # Windows); (3) no ccache here -- it barely helps MSVC+nvcc, so the cold
   # build is the real cost and the thirdparty cache amortizes reruns.
   #
-  # The cold build is ~75 min: ggml-cuda's kernels are compiled three times,
-  # once per engine tree (llama/whisper/sd each configure -DGGML_CUDA=ON), and
-  # the runner is 4 cores. This is a cold-cache cost only -- a warm thirdparty
-  # cache restores the built libs and the build drops to minutes (cf. the
-  # Linux CUDA leg at ~0.6 min warm). A Ninja-generator experiment was tried
-  # to parallelize nvcc and reverted: it was measured-neutral (the build was
-  # already compute-bound, not generator-bound). The real lever, if the cold
-  # cost ever needs fixing, is compiling ggml-cuda once and sharing it across
-  # the three engine builds -- a build-system change, not a CI tweak.
+  # ggml-cuda is compiled once, in the llama.cpp deps build (~45 min cold at
+  # b12977 on this 4-core runner). The whisper.cpp and sd.cpp deps builds
+  # configure -DGGML_CUDA=ON against the same ggml tree but build only their
+  # own static library, with CMAKE_OPTIMIZE_DEPENDENCIES (see manage.py).
+  # Before that change ggml-cuda was compiled three times and the cold build
+  # took ~145 min. A warm thirdparty cache restores the built libs and the
+  # build drops to minutes (cf. the Linux CUDA leg at ~0.6 min warm). A
+  # Ninja-generator experiment to parallelize nvcc was measured-neutral and
+  # reverted: the build is compute-bound, not generator-bound.
   build-cuda-windows:
     name: build (cuda, windows x86_64)
     if: ${{ (github.event.inputs.legs || 'all') == 'all' || github.event.inputs.legs == 'cuda-windows' }}
     runs-on: windows-2022   # VS 2022; see the note above
-    # Cold build is ~75 min (ggml-cuda kernels compiled 3x on a 4-core runner);
-    # 150 leaves headroom for that while still bounding a true hang.
-    timeout-minutes: 150
+    # Cold build was ~145 min with ggml-cuda compiled 3x; once-only is expected
+    # to cut that to ~60 min (unmeasured). Lower this after a measured run.
+    timeout-minutes: 240
     env:
       GGML_NATIVE: "0"
       CMAKE_CUDA_ARCHITECTURES: "75-real;80-virtual"  # forwarded to deps by manage.py

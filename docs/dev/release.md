@@ -27,7 +27,7 @@ To test the workflows before tagging, dispatch with `tag` empty on the branch to
 
 `release.yml` is fast (CPU/Metal builds finish in minutes) and **owns the release body**: its `publish` job extracts the version's section from `CHANGELOG.md` via `scripts/release_notes.py` and sets it as the release notes (falling back to GitHub's auto-generated notes when no section is found).
 
-`release-gpu.yml` is slow (the cold Windows-CUDA leg alone is ~75 min) and **only attaches its GPU archives**. Its `publish` job calls `softprops/action-gh-release` with `files:` but deliberately *no* `body`, `body_path`, or `generate_release_notes`. action-gh-release leaves an existing release's body untouched when none of those are set, so:
+`release-gpu.yml` is slow (the cold Windows-CUDA leg alone is over an hour) and **only attaches its GPU archives**. Its `publish` job calls `softprops/action-gh-release` with `files:` but deliberately *no* `body`, `body_path`, or `generate_release_notes`. action-gh-release leaves an existing release's body untouched when none of those are set, so:
 
 - The CHANGELOG notes are published exactly once, by `release.yml`.
 
@@ -97,7 +97,7 @@ These are intentional, documented in the workflow header, and worth a conscious 
 
 - **Narrow GPU arch list.** `CMAKE_CUDA_ARCHITECTURES="75-real;80-virtual"` and `CMAKE_HIP_ARCHITECTURES=gfx1030` are inherited from `ci-gpu.yml` to bound the (very slow) nvcc/hipcc compile. CUDA ships `sm_75` SASS and `compute_80` PTX: Turing runs natively, Ampere and newer JIT-compile the PTX on first load. Each extra arch multiplies compile time. Rationale and benchmarks: cyllama `docs/dev/cuda-wheel.md`. The SYCL/Vulkan legs are not arch-pinned this way.
 
-- **Strict publish (no partial GPU release).** `publish` `needs` every leg and uses `fail_on_unmatched_files: true`, mirroring `release.yml`'s "no partial releases" stance: if any one leg fails (most likely the ~75-min cold Windows-CUDA leg), *no* GPU assets ship. To allow a partial GPU release, drop the flaky leg from `publish.needs`, add `if: always()` to `publish`, and set `fail_on_unmatched_files: false`.
+- **Strict publish (no partial GPU release).** `publish` `needs` every leg and uses `fail_on_unmatched_files: true`, mirroring `release.yml`'s "no partial releases" stance: if any one leg fails (most likely the cold Windows-CUDA leg), *no* GPU assets ship. To allow a partial GPU release, drop the flaky leg from `publish.needs`, add `if: always()` to `publish`, and set `fail_on_unmatched_files: false`.
 
 ## SYCL build note
 

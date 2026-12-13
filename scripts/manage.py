@@ -39,7 +39,6 @@ Environment variables:
 """
 
 import argparse
-import filecmp
 import logging
 import os
 import platform
@@ -574,6 +573,10 @@ class GgmlBuilder(Builder):
 
     def get_backend_cmake_options(self) -> dict[str, Any]:
         raise NotImplementedError
+
+    def _copy_ggml_headers(self, ggml_include: Path) -> None:
+        """Copy the public ggml headers of the tree this project compiled against."""
+        self.glob_copy(ggml_include, self.include, patterns=["ggml*.h", "gguf.h"])
 
     def takes_ggml_patches(self) -> bool:
         """True when ggml-*.patch apply to this tree; they target upstream ggml's layout."""
@@ -1151,31 +1154,25 @@ class WhisperCppBuilder(GgmlBuilder):
         whisper.cpp skips its vendored ggml when a parent already defines the
         `ggml` target. chimera links llama.cpp's ggml, so whisper must compile
         against those headers: its own copy lags llama.cpp's and renumbers
-        `ggml_op` whenever upstream inserts or removes an op.
+        `ggml_op` whenever upstream inserts or removes an op. Configure fails
+        if the `ggml` target whisper ends up with is not llama.cpp's.
         """
         parent.mkdir(parents=True, exist_ok=True)
+        llama_ggml = self.llama_ggml.as_posix()
         (parent / "CMakeLists.txt").write_text(
-            "cmake_minimum_required(VERSION 3.14)\n"
+            "cmake_minimum_required(VERSION 3.19)\n"
             "project(chimera_whisper C CXX)\n"
-            f'add_subdirectory("{self.llama_ggml.as_posix()}" ggml)\n'
+            f'add_subdirectory("{llama_ggml}" ggml)\n'
             f'add_subdirectory("{self.src_dir.as_posix()}" whisper)\n'
+            "get_target_property(_ggml_src ggml SOURCE_DIR)\n"
+            "file(REAL_PATH \"${_ggml_src}\" _ggml_src)\n"
+            f'file(REAL_PATH "{llama_ggml}/src" _llama_ggml_src)\n'
+            "if(NOT _ggml_src STREQUAL _llama_ggml_src)\n"
+            '  message(FATAL_ERROR "whisper.cpp ggml target comes from ${_ggml_src}, '
+            "not llama.cpp's ${_llama_ggml_src}; check `if (NOT TARGET ggml)` "
+            'in whisper.cpp\'s CMakeLists.txt")\n'
+            "endif()\n"
         )
-
-    def _verify_shared_ggml_headers(self) -> None:
-        """Fail unless the installed ggml headers are llama.cpp's, byte for byte."""
-        llama_include = self.llama_ggml / "include"
-        installed = [*self.include.glob("ggml*.h"), *self.include.glob("gguf.h")]
-        differ = sorted(
-            h.name for h in installed
-            if not (llama_include / h.name).exists()
-            or not filecmp.cmp(h, llama_include / h.name, shallow=False)
-        ) if (self.include / "ggml.h").exists() else ["ggml.h (missing)"]
-        if differ:
-            self.fail(
-                f"{self.include} has ggml headers that are not llama.cpp's: {differ}. "
-                f"whisper.cpp {self.version} no longer takes its ggml from the parent "
-                f"project; check `if (NOT TARGET ggml)` in its CMakeLists.txt."
-            )
 
     def build(self) -> None:
         self.ensure_source()
@@ -1187,12 +1184,15 @@ class WhisperCppBuilder(GgmlBuilder):
 
         self.prefix.mkdir(exist_ok=True)
         self.include.mkdir(exist_ok=True)
+        self.lib.mkdir(exist_ok=True)
         # Drop ggml headers a previous build installed from whisper's own copy.
         for h in [*self.include.glob("ggml*.h"), *self.include.glob("gguf.h")]:
             h.unlink()
         self.glob_copy(
             self.src_dir / "examples", self.include, patterns=["*.h", "*.hpp"]
         )
+        self.glob_copy(self.src_dir / "include", self.include, patterns=["*.h"])
+        self._copy_ggml_headers(self.llama_ggml / "include")
 
         parent = self.build_dir / "shared-ggml"
         bin_dir = parent / "build"
@@ -1219,12 +1219,15 @@ class WhisperCppBuilder(GgmlBuilder):
             WHISPER_BUILD_EXAMPLES=True,
             WHISPER_BUILD_TESTS=False,
             WHISPER_BUILD_SERVER=False,
+            # Lets the static whisper/common targets build without ggml's
+            # libraries. chimera links llama.cpp's build of those; rebuilding
+            # them here cost ~45 min of nvcc per cold CUDA build.
+            CMAKE_OPTIMIZE_DEPENDENCIES=True,
             **extra,
             **backend_options,
         )
-        self.cmake_build(build_dir=bin_dir, release=True)
-        self.cmake_install(build_dir=bin_dir, prefix=self.prefix)
-        self._verify_shared_ggml_headers()
+        self.cmake_build_targets(bin_dir, ["whisper", "common"], release=True)
+        self.copy_lib(bin_dir, "whisper/src", "whisper", self.lib)
         self.copy_lib(bin_dir, "whisper/examples", "common", self.lib)
 
 
@@ -1366,6 +1369,26 @@ class StableDiffusionCppBuilder(GgmlBuilder):
     #: Written into SD's build dir to record the ggml options it was configured with.
     GGML_OPTIONS_STAMP: str = ".chimera-ggml-options"
 
+    #: CMAKE_OPTIMIZE_DEPENDENCIES also drops SD's edges to the OBJECT libraries
+    #: (onig, zip, ...) whose objects go into the archive. Restore them.
+    KEEP_OBJECT_DEPS_CMAKE: str = """\
+function(_chimera_keep_object_deps)
+  get_target_property(_libs stable-diffusion LINK_LIBRARIES)
+  get_target_property(_srcs stable-diffusion SOURCES)
+  string(REGEX MATCHALL "TARGET_OBJECTS:[^>]+" _objs "${_srcs}")
+  list(TRANSFORM _objs REPLACE "TARGET_OBJECTS:" "")
+  foreach(_t IN LISTS _libs _objs)
+    if(TARGET "${_t}")
+      get_target_property(_type "${_t}" TYPE)
+      if(_type STREQUAL "OBJECT_LIBRARY")
+        add_dependencies(stable-diffusion "${_t}")
+      endif()
+    endif()
+  endforeach()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _chimera_keep_object_deps)
+"""
+
     def _drop_build_dir_on_ggml_change(self, ggml_options: dict[str, Any]) -> None:
         """Drop SD's cmake tree when its ggml options differ from the last configure.
 
@@ -1392,6 +1415,7 @@ class StableDiffusionCppBuilder(GgmlBuilder):
 
         self.prefix.mkdir(exist_ok=True)
         self.include.mkdir(exist_ok=True)
+        self.lib.mkdir(exist_ok=True)
         self.glob_copy(self.src_dir, self.include, patterns=["*.h", "*.hpp"])
         # stb headers for zero-dependency image I/O
         stb_src = self.src_dir / "thirdparty"
@@ -1403,6 +1427,8 @@ class StableDiffusionCppBuilder(GgmlBuilder):
                     self.log.info(f"Copied {stb_file} to include directory")
 
         backend_options = self.get_backend_cmake_options()
+        keep_object_deps = self.build_dir / "chimera-keep-object-deps.cmake"
+        keep_object_deps.write_text(self.KEEP_OBJECT_DEPS_CMAKE)
 
         self.cmake_config(
             src_dir=self.src_dir,
@@ -1424,11 +1450,21 @@ class StableDiffusionCppBuilder(GgmlBuilder):
             # caller (SD_WEBP=1 / SD_WEBM=1 in the env) if you need them.
             SD_WEBP=getenv("SD_WEBP", default=False),
             SD_WEBM=getenv("SD_WEBM", default=False),
+            # See WhisperCppBuilder.build: lets the static library build
+            # without ggml's libraries, which chimera takes from llama.cpp.
+            CMAKE_OPTIMIZE_DEPENDENCIES=True,
+            **{"CMAKE_PROJECT_stable-diffusion_INCLUDE": keep_object_deps.as_posix()},
             **ggml_options,
             **backend_options,
         )
-        self.cmake_build(build_dir=self.build_dir, release=True)
-        self.cmake_install(build_dir=self.build_dir, prefix=self.prefix)
+        if examples:
+            # sd-cli / sd-server link, and so build, every ggml library.
+            self.cmake_build(build_dir=self.build_dir, release=True)
+            self.cmake_install(build_dir=self.build_dir, prefix=self.prefix)
+        else:
+            self.cmake_build_targets(self.build_dir, ["stable-diffusion"], release=True)
+            self.glob_copy(self.src_dir / "include", self.include, patterns=["*.h"])
+            self._copy_ggml_headers(Path(ggml_options["SD_GGML_SOURCE_DIR"]) / "include")
         self.copy_lib(self.build_dir, ".", "stable-diffusion", self.lib)
 
 
