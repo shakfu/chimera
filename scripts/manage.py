@@ -96,7 +96,7 @@ PATCH_DIR = Path(__file__).resolve().parent / "patches"
 
 # Version block. CMakeLists.txt parses these four constants out of this file
 # to stamp the chimera binary at compile time. Keep names and "X = "Y"" form.
-CHIMERA_VERSION = "1.1.1"
+CHIMERA_VERSION = "1.1.2"
 LLAMACPP_VERSION = "b12977"  # equivalent to v1.1.1
 # Compiled against llama.cpp's ggml, not its own; see WhisperCppBuilder.build.
 WHISPERCPP_VERSION = "v1.9.5"

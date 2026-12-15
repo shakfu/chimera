@@ -44,6 +44,23 @@ It stops below 4.0. llama.cpp v0.4.0+ otherwise requests MSL 4.0 on
 tensor-capable GPUs (M5/M6/A19/A20), and the MSL 4.0 tensor kernels blank
 stable-diffusion output. It matches llama.cpp b12977.
 
+### `llama.cpp-metal-norm-fusion-reused-intermediate.patch`
+
+Targets `ggml/src/ggml-metal/ggml-metal-fusion.cpp`.
+[#32300](https://github.com/ggml-org/llama.cpp/pull/32300) let the norm output
+be either operand of a fused MUL/ADD. It did not check that the other operand
+is independent of the chain. The fused kernel writes only the last node.
+Z-Image's final layer is `add(norm(x), mul(norm(x), scale))`: the ADD's other
+operand is the norm output, which is never written. On Metal, `z_image_turbo`
+renders beyond 256x256 at 2 steps came out uniform (`test-sd-all`: max channel
+stddev 0.0). Diffusion on CPU, or `GGML_METAL_FUSION_DISABLE=1`, rendered
+correctly. The patch backports
+[#34108](https://github.com/ggml-org/llama.cpp/pull/34108) (`a420321aa`, first
+in `b13104`): each elided intermediate must have exactly one use. Named
+`llama.cpp-*`, not `ggml-*`: it targets llama.cpp's ggml only, which whisper.cpp
+and shared-ggml sd.cpp compile. Taken from inferna. Matches llama.cpp b12977.
+Drop it once llama.cpp vendors #34108.
+
 ### `llama.cpp-stream-cancel-on-shutdown.patch`
 
 A request with `X-Conversation-Id` survives client disconnect: after the
