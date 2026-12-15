@@ -8,7 +8,7 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 ### Fixed
 
-- **Stable Diffusion on Metal no longer renders blank images.** Z-Image renders came out uniform (max channel stddev 0.0) beyond 256x256 at 2 steps. The ggml in llama.cpp `b12977` fuses `add(norm(x), mul(norm(x), scale))` into one Metal kernel, which then reads the norm output it never writes. `llama.cpp-metal-norm-fusion-reused-intermediate.patch` backports the upstream fix (llama.cpp #34108) rather than bumping llama.cpp past `b13104`. See `scripts/patches/README.md`. Ported from inferna.
+- **Stable Diffusion on Metal no longer renders blank images.** Z-Image renders came out uniform (max channel stddev 0.0) beyond 256x256 at 2 steps. The ggml in llama.cpp `b12977` fuses `add(norm(x), mul(norm(x), scale))` into one Metal kernel, which then reads the norm output it never writes. `llama.cpp-metal-norm-fusion-reused-intermediate.patch` backports the upstream fix (llama.cpp #34108) rather than bumping llama.cpp past `b13104`. See `scripts/patches/README.md`. Ported from [inferna](https://github.com/shakfu/inferna) and [cyllama](https://github.com/shakfu/cyllama).
 
 ## [1.1.1]
 
