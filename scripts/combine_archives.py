@@ -9,8 +9,8 @@ into two static libraries.
                            static initializers actually run.
 
   libchimera_thirdparty.a  everything else: llama, llama-common(-base), mtmd,
-                           server-context, cpp-httplib, vendor-hash, whisper, sd,
-                           vendored libwebp / libwebm, linenoise.
+                           server-context, cpp-httplib, vendor-hash, vendor-wuffs,
+                           whisper, sd, vendored libwebp / libwebm, linenoise.
                            Linked normally so unused members get pruned.
 
 The split mirrors the contract in src/chimera/CMakeLists.txt: that
@@ -81,6 +81,7 @@ class Inventory:
             llama / "tools" / "server" / f"libserver-context{e}",
             llama / "vendor" / "cpp-httplib" / f"libcpp-httplib{e}",
             llama / "vendor" / "hash" / f"libvendor-hash{e}",
+            llama / "vendor" / "wuffs" / f"libvendor-wuffs{e}",
         ]
         if self.with_whisper:
             tp += [
@@ -141,6 +142,10 @@ class Inventory:
             gg.append(g / "ggml-cuda" / f"libggml-cuda{e}")
         if self.with_vulkan:
             gg.append(g / "ggml-vulkan" / f"libggml-vulkan{e}")
+            # Grouped with ggml because consumers link thirdparty first, and
+            # GNU ld would skip Shaderc there. MSVC drops the lib prefix.
+            shaderc = "shaderc_combined.lib" if e == ".lib" else f"libshaderc_combined{e}"
+            gg.append(llama / "vk-shaderc" / "lib" / "Release" / shaderc)
         if self.with_hip:
             gg.append(g / "ggml-hip" / f"libggml-hip{e}")
         if self.with_sycl:

@@ -4,6 +4,16 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 ## [Unreleased]
 
+### Changed
+
+- **Update llama.cpp to v1.3.0 (b13865)** (from b12977). `llama.cpp-metal-norm-fusion-reused-intermediate.patch` is dropped because upstream contains the fix. A `build/llama.cpp` that still has it applied fails the local-edits check in `make deps`; delete that directory and re-run.
+
+- **chimera vendors `stb_image.h` v2.34.** Upstream replaced stb_image with Wuffs, so `libmtmd.a` no longer supplies the decoder chimera's image code links against. The only other copy, in stable-diffusion.cpp, is v2.28 and lacks later decoder fixes, and `serve` decodes uploaded images. Wuffs' wrapper returns RGB only, and masks need one channel. The new `libvendor-wuffs.a`, which mtmd uses, is staged, linked and bundled into `libchimera_thirdparty.a`.
+
+- **Vulkan builds link Shaderc.** Upstream's ggml-vulkan now compiles shaders at runtime with a bundled Shaderc, which `libggml-vulkan.a` does not contain, so the final link would fail. `manage.py` stages `libshaderc_combined.a`, and `combine_archives.py --vulkan` adds it to `libchimera_ggml.a`. Vulkan dependency builds now download the Shaderc sources.
+
+- **`serve` answers upstream's new `/storage/settings` routes with 403.** They save web UI settings to `~/.config/llama/ui.json`, which `llama-server` also uses. The web UI falls back to browser storage.
+
 ## [1.1.2]
 
 ### Fixed

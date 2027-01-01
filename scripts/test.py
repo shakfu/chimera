@@ -2320,6 +2320,8 @@ def e2e_upstream_route_aliases(rec: Recorder, chimera: Path) -> None:
         ("POST /tools -> 403", "POST", "/tools", {}, status(403)),
         ("GET /tools/tasks/events -> 403", "GET", "/tools/tasks/events", None, status(403)),
         ("POST /tools/tasks -> 403", "POST", "/tools/tasks", {}, status(403)),
+        ("GET /storage/settings -> 403", "GET", "/storage/settings", None, status(403)),
+        ("POST /storage/settings -> 403", "POST", "/storage/settings", {}, status(403)),
         ("GET /cors-proxy -> 403", "GET", "/cors-proxy", None, status(403)),
         ("POST /cors-proxy -> 403", "POST", "/cors-proxy", {}, status(403)),
         ("POST /v1/systemone (not a decision model) -> 501", "POST", "/v1/systemone",

@@ -354,6 +354,7 @@ static_lib(LIB_MTMD            "${LLAMACPP_LIB}" "mtmd")
 static_lib(LIB_SERVER_CONTEXT  "${LLAMACPP_LIB}" "server-context")
 static_lib(LIB_CPP_HTTPLIB     "${LLAMACPP_LIB}" "cpp-httplib")
 static_lib(LIB_VENDOR_HASH     "${LLAMACPP_LIB}" "vendor-hash")
+static_lib(LIB_VENDOR_WUFFS    "${LLAMACPP_LIB}" "vendor-wuffs")
 
 # server-http.cpp is not part of libserver-context.a (upstream compiles it
 # directly into the llama-server executable). manage.py drops it here so the
@@ -388,6 +389,7 @@ if(GGML_CUDA)
 endif()
 if(GGML_VULKAN)
     static_lib(LIB_GGML_VULKAN "${LLAMACPP_LIB}" "ggml-vulkan")
+    static_lib(LIB_SHADERC     "${LLAMACPP_LIB}" "shaderc_combined")
 endif()
 if(GGML_SYCL)
     static_lib(LIB_GGML_SYCL   "${LLAMACPP_LIB}" "ggml-sycl")
@@ -481,7 +483,8 @@ endif()
 
 if(GGML_VULKAN)
     find_package(Vulkan REQUIRED)
-    list(APPEND SYSTEM_LIBS Vulkan::Vulkan)
+    # Shaderc is not a system library, but must follow ggml-vulkan for GNU ld.
+    list(APPEND SYSTEM_LIBS ${LIB_SHADERC} Vulkan::Vulkan)
 endif()
 
 if(GGML_HIP)

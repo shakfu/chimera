@@ -36,7 +36,7 @@ src/chimera/                    libchimera.a (chimera_lib target).
   chimera_db.{h,cpp}            SQLite connection, XDG paths, migrations
   chimera_chat_store.{h,cpp}    CRUD over chats + messages + messages_fts
   chimera_vector_store.{h,cpp}  CRUD over collections + documents + vec0
-  stb_impl.cpp                  stb_image_write implementation
+  stb_impl.cpp                  stb_image + stb_image_write implementation
   CMakeLists.txt                chimera_lib target (consumes parent vars)
 src/chimera_cli/                chimera executable (links libchimera.a).
   chimera.cpp                   main(), arg parsing, color, spinner,

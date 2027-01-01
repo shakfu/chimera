@@ -30,7 +30,7 @@
 // just the runtime version accessor we need. With chimera's
 // SD_USE_VENDORED_GGML=0 build, this resolves to llama.cpp's ggml symbol.
 extern "C" const char * ggml_version(void);
-#include "stb_image.h"
+#include "internal/stb_image.h"
 #include "stb_image_write.h"
 
 // ---- stable-diffusion.h pin-check ---------------------------------------

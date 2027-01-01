@@ -67,7 +67,7 @@ The webui plumbing has been rebuilt twice upstream:
 
 - **v0.4.1..b12359:** `embed.cpp` was deleted. `scripts/ui-assets.cmake` fills `tools/ui/ui.{h,cpp}.in` instead, gzips assets by default, and adds `llama_ui_use_gzip()`. See § 11.
 
-- **b12977 (current):** the web UI moved from `tools/ui/` to `ui/apps/chat/`, with shared sources under `ui/lib/`. `ui-assets.cmake` now resolves the templates under `<LLAMA_SOURCE_DIR>/ui/apps/chat/`.
+- **b12977..b13865 (current):** the web UI moved from `tools/ui/` to `ui/apps/chat/`, with shared sources under `ui/lib/`. `ui-assets.cmake` now resolves the templates under `<LLAMA_SOURCE_DIR>/ui/apps/chat/`.
 
 Assets are still not prebuilt in the source tree on the current pin, so enabling embed requires building them first (`npm install && npm run build` in `ui/apps/chat/`), after which `make deps` stages them.
 

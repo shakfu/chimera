@@ -25,6 +25,7 @@
 //   POST [/v1]/chat/completions/input_tokens
 //        + [/v1]/responses/input_tokens OpenAI-shape token counting
 //   GET, POST /tools, /cors-proxy       403, as upstream without its enabling flags
+//   GET, POST /storage/settings         403; the web UI keeps settings in the browser
 //   GET, DELETE /v1/stream
 //        + POST /v1/streams/lookup      resumable SSE: replay, cancel, and find a
 //                                       stream started with X-Conversation-Id
@@ -1320,6 +1321,10 @@ int command_serve(const ServeOptions & opts, ServeStopper * stopper) {
     ctx_http.get ("/tools/tasks/output", ex_wrapper(res_403));
     ctx_http.post("/tools/tasks",        ex_wrapper(res_403));
     ctx_http.del ("/tools/tasks",        ex_wrapper(res_403));
+    // Upstream stores Llama Chat settings in ~/.config/llama/ui.json, shared
+    // with llama-server. On an error the UI keeps them in the browser.
+    ctx_http.get ("/storage/settings", ex_wrapper(res_403));
+    ctx_http.post("/storage/settings", ex_wrapper(res_403));
     ctx_http.get ("/cors-proxy", ex_wrapper(res_403));
     ctx_http.post("/cors-proxy", ex_wrapper(res_403));
 

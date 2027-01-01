@@ -121,7 +121,7 @@ namespace {
 // True when an input part holds text that tokenizes to a special token.
 bool has_special_in_input(const llama_vocab * vocab, const common_chat_prompt & prompt) {
     for (const auto & part : prompt.parts) {
-        if (part.is_input &&
+        if (part.is_input() &&
             tokenize(vocab, part.text, false, true) != tokenize(vocab, part.text, false, false)) {
             return true;
         }
@@ -139,7 +139,7 @@ std::vector<llama_token> tokenize_chat_prompt(const llama_vocab * vocab, const c
     }
     std::vector<llama_token> out;
     for (const auto & part : prompt.parts) {
-        const auto toks = tokenize(vocab, part.text, false, !part.is_input);
+        const auto toks = tokenize(vocab, part.text, false, !part.is_input());
         out.insert(out.end(), toks.begin(), toks.end());
     }
     return out;
@@ -174,7 +174,7 @@ int32_t mtmd_tokenize_chat_prompt(mtmd_context *              mctx,
         while (true) {
             const size_t m = part.text.find(marker, pos);
             const std::string seg = part.text.substr(pos, m == std::string::npos ? std::string::npos : m - pos);
-            if (!seg.empty()) pieces.push_back({seg, !part.is_input, nullptr});
+            if (!seg.empty()) pieces.push_back({seg, !part.is_input(), nullptr});
             if (m == std::string::npos) break;
             if (i_bm >= n_bitmaps) return 1;
             pieces.push_back({"", false, bitmaps[i_bm++]});

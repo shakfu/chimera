@@ -326,6 +326,7 @@ Always bound:
 | GET  | `/v1/chimera/db` | — | JSON form of `chimera db status`. Path, file size, schema version + target, table list, per-table row counts. Always bound. |
 | POST | `/v1/chimera/shutdown` | — | Graceful exit. Returns 202 then triggers the same teardown SIGINT does, on a detached thread 150 ms later. No body required. |
 | GET, POST, DELETE | `/tools`, `/tools/tasks`, `/tools/tasks/events`, `/tools/tasks/output`, `/cors-proxy` | — | Always 403 `feature_disabled`, as in `llama-server` without `--tools` / `--webui-mcp-proxy`. |
+| GET, POST | `/storage/settings` | — | Always 403 `feature_disabled`. `llama-server` stores web UI settings in `~/.config/llama/ui.json`; under chimera they stay in the browser. |
 
 Bound when `--reranking <model>` is set:
 

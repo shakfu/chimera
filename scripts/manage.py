@@ -97,7 +97,7 @@ PATCH_DIR = Path(__file__).resolve().parent / "patches"
 # Version block. CMakeLists.txt parses these four constants out of this file
 # to stamp the chimera binary at compile time. Keep names and "X = "Y"" form.
 CHIMERA_VERSION = "1.1.2"
-LLAMACPP_VERSION = "b12977"  # equivalent to v1.1.1
+LLAMACPP_VERSION = "b13865"  # equivalent to v1.3.0
 # Compiled against llama.cpp's ggml, not its own; see WhisperCppBuilder.build.
 WHISPERCPP_VERSION = "v1.9.5"
 # Floor: master-883. From master-817 sd.cpp calls ops that exist only in
@@ -834,6 +834,11 @@ class LlamaCppBuilder(GgmlBuilder):
             self.copy_lib(
                 self.build_dir, f"ggml/src/ggml-{short}", f"ggml-{short}", self.lib
             )
+        # ggml-vulkan compiles shaders at runtime; its archive omits Shaderc.
+        if "vulkan" in enabled:
+            self.copy_lib(
+                self.build_dir, "vk-shaderc/lib/Release", "shaderc_combined", self.lib
+            )
 
     def _patch_server_http_payload_cap(self, path: Path) -> None:
         """Insert a `srv->set_payload_max_length(...)` call into the staged
@@ -1068,7 +1073,7 @@ class LlamaCppBuilder(GgmlBuilder):
         self.cmake_build_targets(
             build_dir=self.build_dir,
             targets=["llama", "llama-common", "mtmd", "server-context",
-                     "cpp-httplib", "vendor-hash"],
+                     "cpp-httplib", "vendor-hash", "vendor-wuffs"],
             release=True,
         )
 
@@ -1088,6 +1093,8 @@ class LlamaCppBuilder(GgmlBuilder):
         # (hash_sha256_hex). Upstream split it out of mtmd into its own
         # archive, so it must be copied and linked separately.
         self.copy_lib(self.build_dir, "vendor/hash", "vendor-hash", self.lib)
+        # mtmd-helper's image decoder.
+        self.copy_lib(self.build_dir, "vendor/wuffs", "vendor-wuffs", self.lib)
         self.copy_lib(self.build_dir, "tools/mtmd", "mtmd", self.lib)
         self.copy_lib(self.build_dir, "tools/server", "server-context", self.lib)
         self.copy_backend_libs()

@@ -79,8 +79,8 @@ set_target_properties(chimera_lib PROPERTIES
 # Optional modality sources. When the parent scope dropped a modality,
 # its TUs are not compiled and the related routes/subcommands disappear
 # (gated by CHIMERA_HAS_WHISPER / CHIMERA_HAS_SD compile defines that
-# this block also sets). stb_image_write is only used by chimera_sd's
-# PNG encoder, so the stb_impl TU follows SD on/off.
+# this block also sets). stb is only used by chimera_sd's image
+# decoder and PNG encoder, so the stb_impl TU follows SD on/off.
 #
 # Modality defines are PUBLIC: chimera.cpp (in the executable) reads
 # them to gate subcommand registration, and any external consumer of
@@ -320,6 +320,7 @@ if(UNIX AND NOT APPLE)
         ${LIB_SERVER_CONTEXT}
         ${LIB_CPP_HTTPLIB}
         ${LIB_VENDOR_HASH}
+        ${LIB_VENDOR_WUFFS}
         ${_CHIMERA_MODALITY_LIBS}
         -Wl,--end-group
         -Wl,--whole-archive
@@ -344,6 +345,7 @@ elseif(APPLE)
         ${LIB_SERVER_CONTEXT}
         ${LIB_CPP_HTTPLIB}
         ${LIB_VENDOR_HASH}
+        ${LIB_VENDOR_WUFFS}
         ${_CHIMERA_MODALITY_LIBS}
         ${SYSTEM_LIBS}
     )
@@ -419,6 +421,7 @@ else()
         ${LIB_SERVER_CONTEXT}
         ${LIB_CPP_HTTPLIB}
         ${LIB_VENDOR_HASH}
+        ${LIB_VENDOR_WUFFS}
         ${_CHIMERA_MODALITY_LIBS}
         ${SYSTEM_LIBS}
     )

@@ -97,8 +97,8 @@ The script hardcodes the same transitive archive list that `src/chimera/CMakeLis
 
 | Group | Contents |
 |-------|----------|
-| `libchimera_thirdparty.a` | libllama, libllama-common, libllama-common-base, libmtmd, libserver-context, libcpp-httplib, libwhisper + libwhisper-common (if SD/whisper on), libstable-diffusion + libwebp/libsharpyuv/libwebpmux/libwebm (if SD on), liblinenoise (if on) |
-| `libchimera_ggml.a` | libggml, libggml-base, libggml-cpu, plus libggml-blas / libggml-metal / libggml-cuda / libggml-vulkan / libggml-hip / libggml-sycl / libggml-opencl as enabled |
+| `libchimera_thirdparty.a` | libllama, libllama-common, libllama-common-base, libmtmd, libserver-context, libcpp-httplib, libvendor-hash, libvendor-wuffs, libwhisper + libwhisper-common (if SD/whisper on), libstable-diffusion + libwebp/libsharpyuv/libwebpmux/libwebm (if SD on), liblinenoise (if on) |
+| `libchimera_ggml.a` | libggml, libggml-base, libggml-cpu, plus libggml-blas / libggml-metal / libggml-cuda / libggml-vulkan (with libshaderc_combined) / libggml-hip / libggml-sycl / libggml-opencl as enabled |
 
 One **critical** filter: three sibling ggml builds exist under `build/` (one each from llama.cpp, whisper.cpp, sd.cpp). chimera only links the llama.cpp build (top-level `CMakeLists.txt:306-307`). Bundling more than one ggml guarantees duplicate symbols. The script hardcodes the llama.cpp ggml path and ships a runtime assertion (`Inventory.assert_single_ggml`) that fails loudly if a future edit accidentally inserts a whisper or sd ggml path.
 
