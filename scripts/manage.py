@@ -99,7 +99,7 @@ PATCH_DIR = Path(__file__).resolve().parent / "patches"
 CHIMERA_VERSION = "1.1.2"
 LLAMACPP_VERSION = "b13865"  # equivalent to v1.3.0
 # Compiled against llama.cpp's ggml, not its own; see WhisperCppBuilder.build.
-WHISPERCPP_VERSION = "v1.9.5"
+WHISPERCPP_VERSION = "v1.9.6"
 # Floor: master-883. From master-817 sd.cpp calls ops that exist only in
 # leejet's ggml fork. master-883 (leejet/stable-diffusion.cpp#1999) added
 # SD_USE_UPSTREAM_GGML, which compiles those calls out, and SD_GGML_SOURCE_DIR;

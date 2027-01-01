@@ -8,11 +8,19 @@ All notable changes to chimera will be documented in this file. Format is loosel
 
 - **Update llama.cpp to v1.3.0 (b13865)** (from b12977). `llama.cpp-metal-norm-fusion-reused-intermediate.patch` is dropped because upstream contains the fix. A `build/llama.cpp` that still has it applied fails the local-edits check in `make deps`; delete that directory and re-run.
 
+- **Update whisper.cpp to v1.9.6** (from v1.9.5). The public API is unchanged. Segment end times no longer exceed the audio length, flash attention no longer attends to padding, and a request without VAD no longer reuses VAD state from an earlier one on the same context.
+
 - **chimera vendors `stb_image.h` v2.34.** Upstream replaced stb_image with Wuffs, so `libmtmd.a` no longer supplies the decoder chimera's image code links against. The only other copy, in stable-diffusion.cpp, is v2.28 and lacks later decoder fixes, and `serve` decodes uploaded images. Wuffs' wrapper returns RGB only, and masks need one channel. The new `libvendor-wuffs.a`, which mtmd uses, is staged, linked and bundled into `libchimera_thirdparty.a`.
 
 - **Vulkan builds link Shaderc.** Upstream's ggml-vulkan now compiles shaders at runtime with a bundled Shaderc, which `libggml-vulkan.a` does not contain, so the final link would fail. `manage.py` stages `libshaderc_combined.a`, and `combine_archives.py --vulkan` adds it to `libchimera_ggml.a`. Vulkan dependency builds now download the Shaderc sources.
 
 - **`serve` answers upstream's new `/storage/settings` routes with 403.** They save web UI settings to `~/.config/llama/ui.json`, which `llama-server` also uses. The web UI falls back to browser storage.
+
+- **`make test` and `make test-fast` also run the pytest suite for `scripts/`.** They now need pytest or uv. `make test-scripts` runs it alone.
+
+### Fixed
+
+- **Filtered test runs skip the tests they leave out.** `scripts/test.py` hid the results of filtered-out tests but still ran them, so `make test-fast` ran the three slow tests too. Tests whose side effects later tests need still run.
 
 ## [1.1.2]
 

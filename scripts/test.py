@@ -66,6 +66,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import wave
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -705,6 +706,10 @@ class TimedTest:
             self.ok()
         return False
 
+    def independent(self) -> contextlib.AbstractContextManager:
+        """Mark the body as skippable when filtered out; see maybe()."""
+        return contextlib.nullcontext()
+
     def ok(self, detail: str = "") -> None:
         self._resolved = True
         self.rec.pass_(self.name, time.monotonic() - self.t0, detail)
@@ -714,24 +719,37 @@ class TimedTest:
         self.rec.fail(self.name, time.monotonic() - self.t0, detail)
 
 
-def maybe(rec: Recorder, name: str) -> contextlib.AbstractContextManager:
-    """Filter-aware TimedTest. If the test name doesn't match --filter we
-    return a no-op context manager so the test body is skipped silently."""
-    if not rec.matches(name):
-        # Nothing recorded — filtered-out tests are invisible by design.
-        return contextlib.nullcontext(_FilteredTest())
-    return TimedTest(rec, name)
+class _BodySkipped(Exception):
+    """Raised by _FilteredTest.independent() to leave the `with` block."""
 
 
 class _FilteredTest:
-    """Stand-in returned when --filter excludes a test. Calls to ok()/fail()
-    are no-ops so test bodies can keep their structure unchanged."""
+    """Stand-in returned when --filter excludes a test. Records nothing."""
+
+    def __enter__(self) -> "_FilteredTest":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> bool:
+        return exc_type is _BodySkipped
+
+    def independent(self) -> contextlib.AbstractContextManager:
+        raise _BodySkipped
 
     def ok(self, detail: str = "") -> None:
         pass
 
     def fail(self, detail: str) -> None:
         pass
+
+
+def maybe(rec: Recorder, name: str) -> "TimedTest | _FilteredTest":
+    """Filter-aware TimedTest. A filtered-out test records nothing, but its
+    body still runs, because later tests may need its side effects. When none
+    do, skip the body too:
+
+        with maybe(rec, name) as t, t.independent():
+    """
+    return TimedTest(rec, name) if rec.matches(name) else _FilteredTest()
 
 
 def skip_if_unavailable(rec: Recorder, name: str, condition: bool, reason: str) -> bool:
@@ -996,7 +1014,7 @@ def e2e_gen_tests(rec: Recorder, chimera: Path) -> None:
         rec.skip("gen --stats prints its table to stderr", f"missing {GEN_MODEL}")
         return
 
-    with maybe(rec, "gen Llama-3.2-1B") as t:
+    with maybe(rec, "gen Llama-3.2-1B") as t, t.independent():
         rc = run_silent(
             [str(chimera), "gen", "-m", str(GEN_MODEL), "-p", "Hello", "-n", "8"],
             timeout=120,
@@ -1004,7 +1022,7 @@ def e2e_gen_tests(rec: Recorder, chimera: Path) -> None:
         if rc != 0:
             t.fail(f"exit code {rc}")
 
-    with maybe(rec, "tokenize Llama-3.2-1B") as t:
+    with maybe(rec, "tokenize Llama-3.2-1B") as t, t.independent():
         rc = run_silent(
             [str(chimera), "tokenize", "-m", str(GEN_MODEL), "-p", "hello world"],
             timeout=30,
@@ -1012,7 +1030,7 @@ def e2e_gen_tests(rec: Recorder, chimera: Path) -> None:
         if rc != 0:
             t.fail(f"exit code {rc}")
 
-    with maybe(rec, "gen --prompt-file - (stdin)") as t:
+    with maybe(rec, "gen --prompt-file - (stdin)") as t, t.independent():
         rc = run_silent(
             [str(chimera), "gen", "-m", str(GEN_MODEL), "-f", "-", "-n", "4"],
             timeout=60,
@@ -1023,7 +1041,7 @@ def e2e_gen_tests(rec: Recorder, chimera: Path) -> None:
 
     # rat.py and cyllama's rwt.py parse this table into their run history, so
     # pin the rows, the stream (stderr) and the token count.
-    with maybe(rec, "gen --stats prints its table to stderr") as t:
+    with maybe(rec, "gen --stats prints its table to stderr") as t, t.independent():
         rc, out, err = run_capture(
             [str(chimera), "gen", "-m", str(GEN_MODEL), "-p", "Hello", "-n", "8", "--stats"],
             timeout=120,
@@ -1051,7 +1069,7 @@ def e2e_gen_tests(rec: Recorder, chimera: Path) -> None:
     # particular is a path chimera never exercised before the flag existed.
     # ~0.5s each on a 1.2G Q8_0, so all six are cheap to cover.
     for mode in ("auto", "none", "mmap", "mlock", "mmap+mlock", "dio"):
-        with maybe(rec, f"gen --load-mode {mode} generates (real model)") as t:
+        with maybe(rec, f"gen --load-mode {mode} generates (real model)") as t, t.independent():
             rc, out, _ = run_capture(
                 [str(chimera), "gen", "-m", str(GEN_MODEL), "-p", "Hello",
                  "-n", "8", "--load-mode", mode],
@@ -1395,7 +1413,7 @@ def e2e_whisper_cli_test(rec: Recorder, chimera: Path) -> None:
     if not WHISPER_WAV.is_file():
         rec.skip("whisper jfk.wav", f"missing {WHISPER_WAV} (run 'make deps' to fetch)")
         return
-    with maybe(rec, "whisper jfk.wav") as t:
+    with maybe(rec, "whisper jfk.wav") as t, t.independent():
         rc = run_silent(
             [str(chimera), "whisper", "-m", str(WHISPER_MODEL), "-i", str(WHISPER_WAV)],
             timeout=120,
@@ -1432,7 +1450,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
     # reference image is touched), so plain txt2img is enough. The key is
     # deliberately bogus -- sd warns and continues, so the run still
     # succeeds and this stays a plumbing check, not a generation check.
-    with maybe(rec, "sd --ref-image-args reaches sd's parser") as t:
+    with maybe(rec, "sd --ref-image-args reaches sd's parser") as t, t.independent():
         with scratch_file(suffix=".png") as out:
             rc, combined, _ = run_capture(
                 [
@@ -1456,7 +1474,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
     # first image as the img2img init. Costs ~10s more than the bash version
     # but keeps the two tests independent — a failure in one no longer
     # cascades into a SKIP of the other.
-    with maybe(rec, sd_label) as t:
+    with maybe(rec, sd_label) as t, t.independent():
         with scratch_file(suffix=".png") as out:
             rc = run_silent(
                 [
@@ -1480,7 +1498,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
             if rc != 0 or not out.is_file() or out.stat().st_size == 0:
                 t.fail(f"rc={rc}, size={out.stat().st_size if out.exists() else 0}")
 
-    with maybe(rec, "sd img2img round-trip") as t:
+    with maybe(rec, "sd img2img round-trip") as t, t.independent():
         with scratch_file(suffix=".png") as src, scratch_file(suffix=".png") as dst:
             rc1 = run_silent(
                 [
@@ -1539,7 +1557,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
     elif not Path(lora).is_file():
         rec.fail("sd --lora", 0.0, f"CHIMERA_TEST_LORA={lora} not found")
     else:
-        with maybe(rec, "sd --lora (CHIMERA_TEST_LORA fixture)") as t:
+        with maybe(rec, "sd --lora (CHIMERA_TEST_LORA fixture)") as t, t.independent():
             with scratch_file(suffix=".png") as out:
                 rc = run_silent(
                     [
@@ -1586,7 +1604,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
             "sd --control-net", 0.0, f"CHIMERA_TEST_CONTROL_IMAGE={cn_image} not found"
         )
     else:
-        with maybe(rec, "sd --control-net (CHIMERA_TEST_CONTROLNET fixture)") as t:
+        with maybe(rec, "sd --control-net (CHIMERA_TEST_CONTROLNET fixture)") as t, t.independent():
             with scratch_file(suffix=".png") as out:
                 rc = run_silent(
                     [
@@ -1633,7 +1651,7 @@ def e2e_sd_cli_tests(rec: Recorder, chimera: Path) -> None:
     elif not Path(pm_dir).is_dir():
         rec.fail("sd --photo-maker", 0.0, f"CHIMERA_TEST_PM_ID_DIR={pm_dir} not a dir")
     else:
-        with maybe(rec, "sd --photo-maker (CHIMERA_TEST_PHOTOMAKER fixture)") as t:
+        with maybe(rec, "sd --photo-maker (CHIMERA_TEST_PHOTOMAKER fixture)") as t, t.independent():
             with scratch_file(suffix=".png") as out:
                 rc = run_silent(
                     [
@@ -1674,7 +1692,7 @@ def e2e_mtmd_test(rec: Recorder, chimera: Path) -> None:
     ):
         rec.skip(label, "missing gemma model, mmproj, or sd model")
         return
-    with maybe(rec, label) as t:
+    with maybe(rec, label) as t, t.independent():
         with scratch_file(suffix=".png") as img:
             rc_sd = run_silent(
                 [
@@ -1736,7 +1754,7 @@ def e2e_chat_cli_tests(rec: Recorder, chimera: Path) -> None:
         rec.skip("chat: special-token text in user input stays literal", f"missing {GEN_MODEL}")
         return
 
-    with maybe(rec, "chat persistent KV cache (recalls 'zephyrine')") as t:
+    with maybe(rec, "chat persistent KV cache (recalls 'zephyrine')") as t, t.independent():
         # -n 64: the 1B model often pads the recall reply with preamble.
         # --temp 0: sampled runs refuse to repeat the "password" ~1 in 5.
         rc, out, _ = run_capture(
@@ -1748,7 +1766,7 @@ def e2e_chat_cli_tests(rec: Recorder, chimera: Path) -> None:
         if "zephyrine" not in normalized:
             t.fail(f"reply: {out!r}")
 
-    with maybe(rec, "chat --persist + --list + --search round-trip") as t:
+    with maybe(rec, "chat --persist + --list + --search round-trip") as t, t.independent():
         with scratch_file(suffix=".db") as chat_db:
             run_capture(
                 [
@@ -1777,7 +1795,7 @@ def e2e_chat_cli_tests(rec: Recorder, chimera: Path) -> None:
             if "#1" not in list_out or "[xyzzy42]" not in search_out:
                 t.fail(f"list={list_out!r} search={search_out!r}")
 
-    with maybe(rec, "chat: special-token text in user input stays literal") as t:
+    with maybe(rec, "chat: special-token text in user input stays literal") as t, t.independent():
         # Parsed, "<|eot_id|>" is 1 token; literal, it is several.
         with_tok = chat_assistant_rows(chimera, GEN_MODEL, "a <|eot_id|> b", 1)
         without = chat_assistant_rows(chimera, GEN_MODEL, "a b", 1)
@@ -1789,7 +1807,7 @@ def e2e_chat_cli_tests(rec: Recorder, chimera: Path) -> None:
     if not REASONING_MODEL.is_file():
         rec.skip(name, f"missing {REASONING_MODEL}")
         return
-    with maybe(rec, name) as t:
+    with maybe(rec, name) as t, t.independent():
         row = chat_assistant_rows(chimera, REASONING_MODEL, "What is 2+2?", 256)[0]
         if not row["reasoning"] or "<think>" in row["content"]:
             t.fail(f"content={row['content'][:120]!r} reasoning={row['reasoning'][:80]!r}")
@@ -3162,12 +3180,21 @@ def _wav_with_declared_data_size(declared: int, payload: bytes = b"", *,
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
+def _wav_prefix(path: Path, seconds: float) -> bytes:
+    """The first `seconds` of a 16-bit mono PCM WAV, as a WAV file."""
+    with wave.open(str(path)) as w:
+        rate = w.getframerate()
+        pcm = w.readframes(int(rate * seconds))
+    return _wav_with_declared_data_size(len(pcm), pcm, rate=rate)
+
+
 def e2e_audio_input_validation(rec: Recorder, chimera: Path) -> None:
     labels = [
         "POST /v1/audio/transcriptions rejects an over-declared WAV data chunk",
         "POST /v1/audio/transcriptions rejects an unknown response_format",
         "POST /v1/audio/transcriptions rejects a 1 Hz WAV header",
         "POST /v1/audio/transcriptions rejects audio over the duration cap",
+        "POST /v1/audio/transcriptions segment ends stay within the audio",
     ]
     if not (GEN_MODEL.is_file() and WHISPER_MODEL.is_file() and WHISPER_WAV.is_file()):
         for label in labels:
@@ -3224,6 +3251,24 @@ def e2e_audio_input_validation(rec: Recorder, chimera: Path) -> None:
                 )
                 if r.status != 413:
                     t.fail(f"expected HTTP 413, got {r.status}: {r.body[:200]!r}")
+
+            # With beam search, whisper.cpp v1.9.5 ended these cuts 0.1 s late.
+            # Greedy decoding and the uncut clip do not trigger it.
+            with maybe(rec, labels[4]) as t:
+                for seconds in (2.5, 4.0):
+                    r = http_post_multipart(
+                        f"{srv.base_url}/v1/audio/transcriptions",
+                        fields={"response_format": "verbose_json", "beam_size": "5"},
+                        files={"file": ("cut.wav", _wav_prefix(WHISPER_WAV, seconds))},
+                        timeout=120,
+                    )
+                    if r.status != 200:
+                        t.fail(f"{seconds} s: HTTP {r.status}: {r.body[:200]!r}")
+                        break
+                    ends = [seg["end"] for seg in r.json()["segments"]]
+                    if not ends or max(ends) > seconds:
+                        t.fail(f"{seconds} s clip: segment ends {ends}")
+                        break
     except RuntimeError as e:
         for label in labels:
             rec.fail(label, 0.0, str(e))

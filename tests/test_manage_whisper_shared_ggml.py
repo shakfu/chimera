@@ -1,5 +1,7 @@
 """Tests for whisper.cpp compiling against llama.cpp's ggml (WhisperCppBuilder)."""
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,54 +12,52 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import manage  # noqa: E402
 
+needs_cmake = pytest.mark.skipif(shutil.which("cmake") is None, reason="needs cmake")
+
 
 @pytest.fixture
 def builder(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # Project() lays out build/ under the cwd
-    b = manage.WhisperCppBuilder()
-    (b.llama_ggml / "include").mkdir(parents=True)
-    b.include.mkdir(parents=True)
-    return b
+    return manage.WhisperCppBuilder()
 
 
-def headers(directory: Path, **files: str) -> None:
-    for name, text in files.items():
-        (directory / f"{name}.h").write_text(text)
+def write_ggml(tree: Path, target: str = "ggml") -> None:
+    """Minimal ggml tree: like upstream's, it defines its target in src/."""
+    (tree / "src").mkdir(parents=True, exist_ok=True)
+    (tree / "CMakeLists.txt").write_text("add_subdirectory(src)\n")
+    (tree / "src" / "CMakeLists.txt").write_text(f"add_library({target} INTERFACE)\n")
 
 
-def test_verify_accepts_llama_headers(builder):
-    headers(builder.llama_ggml / "include", ggml="enum ggml_op { A };", gguf="x")
-    headers(builder.include, ggml="enum ggml_op { A };", gguf="x", whisper="w")
-    builder._verify_shared_ggml_headers()
+def configure(builder, parent: Path) -> subprocess.CompletedProcess:
+    builder._write_parent_project(parent)
+    return subprocess.run(
+        ["cmake", "-S", str(parent), "-B", str(parent / "build")],
+        capture_output=True, text=True,
+    )
 
 
-def test_verify_ignores_llama_headers_ggml_does_not_install(builder):
-    headers(builder.llama_ggml / "include", ggml="x", **{"ggml-et": "y"})
-    headers(builder.include, ggml="x")
-    builder._verify_shared_ggml_headers()
+@needs_cmake
+def test_configure_accepts_llama_ggml(builder, tmp_path):
+    write_ggml(builder.llama_ggml)
+    write_ggml(builder.src_dir / "ggml")
+    (builder.src_dir / "CMakeLists.txt").write_text(
+        "if(NOT TARGET ggml)\n  add_subdirectory(ggml)\nendif()\n"
+    )
+    result = configure(builder, tmp_path / "parent")
+    assert result.returncode == 0, result.stderr
 
 
-def test_verify_rejects_header_llama_does_not_have(builder, caplog):
-    headers(builder.llama_ggml / "include", ggml="x")
-    headers(builder.include, ggml="x", **{"ggml-kompute": "old"})
-    with pytest.raises(SystemExit):
-        builder._verify_shared_ggml_headers()
-    assert "['ggml-kompute.h']" in caplog.text
-
-
-def test_verify_rejects_whispers_own_headers(builder, caplog):
-    headers(builder.llama_ggml / "include", ggml="enum ggml_op { A };", gguf="x")
-    headers(builder.include, ggml="enum ggml_op { ADD1, A };", gguf="x")
-    with pytest.raises(SystemExit):
-        builder._verify_shared_ggml_headers()
-    assert "['ggml.h']" in caplog.text
-
-
-def test_verify_rejects_missing_headers(builder, caplog):
-    headers(builder.llama_ggml / "include", ggml="x")
-    with pytest.raises(SystemExit):
-        builder._verify_shared_ggml_headers()
-    assert "ggml.h (missing)" in caplog.text
+@needs_cmake
+def test_configure_rejects_whispers_own_ggml(builder, tmp_path):
+    # llama.cpp's tree stops defining `ggml`, so whisper falls back to its copy.
+    write_ggml(builder.llama_ggml, target="ggml-renamed")
+    write_ggml(builder.src_dir / "ggml")
+    (builder.src_dir / "CMakeLists.txt").write_text(
+        "if(NOT TARGET ggml)\n  add_subdirectory(ggml)\nendif()\n"
+    )
+    result = configure(builder, tmp_path / "parent")
+    assert result.returncode != 0
+    assert "whisper.cpp ggml target comes from" in result.stderr
 
 
 def test_parent_project_adds_llama_ggml_before_whisper(builder, tmp_path):

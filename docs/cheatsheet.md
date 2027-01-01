@@ -661,7 +661,7 @@ See [`serve.md`](serve.md#privacy--data-on-disk) for the full table of columns a
 make deps                          # fetch + build llama.cpp / whisper.cpp / sd.cpp / linenoise
 make build                         # configure + build chimera
 make rebuild                       # incremental chimera build (skips deps)
-make test                          # smoke + end-to-end suite
+make test                          # script tests + smoke + end-to-end suite
 make install PREFIX=/usr/local     # ./build/chimera -> $PREFIX/bin/
 make uninstall PREFIX=/usr/local
 make clean                         # remove build/

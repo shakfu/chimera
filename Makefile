@@ -3,7 +3,7 @@
 		test test-fast test-slow test-bench test-bench-fast smoke \
 		install uninstall release-notes bump-check test-db-migrate \
 		test-golden combine test-external-smoke test-external-oop \
-		bindings test-bindings test-bindings-pytest wheel clean-bindings \
+		bindings test-bindings test-scripts test-bindings-pytest wheel clean-bindings \
 		agent-hax agent-hax-default
 
 # Override with `make PYTHON=<cmd>` for
@@ -118,7 +118,21 @@ DEPS_EXTRA ?=
 deps:
 	@SD_USE_VENDORED_GGML=0 $(PYTHON) scripts/manage.py build --all --deps-only --sd-shared-ggml $(DEPS_EXTRA)
 
-test:
+# test-scripts: pytest suite for scripts/*.py. Needs no binary or models. Uses
+# $(PYTHON)'s pytest when it has one, else a temporary one from uv.
+test-scripts:
+	@if $(PYTHON) -c 'import pytest' >/dev/null 2>&1; then \
+	    $(PYTHON) -m pytest -q tests --ignore=tests/external; \
+	elif command -v uv >/dev/null 2>&1; then \
+	    pyexe="$$($(PYTHON) -c 'import sys; print(sys.executable)')"; \
+	    uv run -q --no-project --python "$$pyexe" --with pytest \
+	        python -m pytest -q tests --ignore=tests/external; \
+	else \
+	    echo "test-scripts: needs pytest or uv (https://docs.astral.sh/uv/)"; \
+	    exit 1; \
+	fi
+
+test: test-scripts
 	@$(PYTHON) scripts/test.py
 
 # test-fast: same suite as `test` but skip the three vision / SD round-trips
@@ -126,7 +140,7 @@ test:
 # sd_xl_turbo ~30s). Tight inner-loop tier for edits that don't touch the
 # vision or SD paths. The slow set is centralised in SLOW_TEST_RE in
 # scripts/test.py — update there when a new test crosses the ~20s mark.
-test-fast:
+test-fast: test-scripts
 	@$(PYTHON) scripts/test.py --no-slow
 
 # test-slow: complement of test-fast. Runs only the heavy vision / SD
